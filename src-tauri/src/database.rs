@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::fs;
 use std::sync::Mutex;
 
@@ -7,8 +8,10 @@ use tauri::{AppHandle, Manager};
 use uuid::Uuid;
 
 use crate::models::{
-    CalendarEvent, CreateSemesterInput, DashboardState, EntityCounts, Semester,
+    CalendarEvent, ClassSession, Course, CreateSemesterInput, DashboardState, EntityCounts,
+    ImportSummary, Semester,
 };
+use crate::services::sis::SisCourse;
 
 const MIGRATIONS: &[&str] = &[r#"
 CREATE TABLE semesters (
@@ -141,6 +144,181 @@ impl Database {
             .lock()
             .map_err(|_| "Local database lock is unavailable".to_string())?;
         read_semesters(&conn)
+    }
+
+    pub fn list_courses(&self, semester_id: &str) -> Result<Vec<Course>, String> {
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| "Local database lock is unavailable".to_string())?;
+        read_courses(&conn, semester_id)
+    }
+
+    pub fn import_sis_courses(
+        &self,
+        semester_id: &str,
+        courses: &[SisCourse],
+    ) -> Result<ImportSummary, String> {
+        let mut conn = self
+            .conn
+            .lock()
+            .map_err(|_| "Local database lock is unavailable".to_string())?;
+
+        let semester_exists: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM semesters WHERE id = ?1",
+                [semester_id],
+                |row| row.get(0),
+            )
+            .map_err(|error| format!("Cannot verify semester: {error}"))?;
+        if semester_exists == 0 {
+            return Err("The selected semester does not exist.".to_string());
+        }
+
+        let transaction = conn
+            .transaction()
+            .map_err(|error| format!("Cannot start SIS import: {error}"))?;
+        let now = Utc::now().to_rfc3339();
+        let palette = ["#4F46E5", "#0F766E", "#B45309", "#7C3AED", "#0369A1", "#BE123C"];
+        let mut summary = ImportSummary {
+            imported_courses: 0,
+            imported_sessions: 0,
+            skipped_courses: 0,
+            warnings: Vec::new(),
+        };
+
+        for (course_index, course) in courses.iter().enumerate() {
+            let existing: Option<String> = transaction
+                .query_row(
+                    "SELECT id FROM courses WHERE semester_id = ?1 AND code = ?2 LIMIT 1",
+                    params![semester_id, course.code],
+                    |row| row.get(0),
+                )
+                .optional()
+                .map_err(|error| format!("Cannot check existing course: {error}"))?;
+            if existing.is_some() {
+                summary.skipped_courses += 1;
+                summary
+                    .warnings
+                    .push(format!("{} already exists in this semester; skipped.", course.code));
+                continue;
+            }
+
+            let course_id = Uuid::new_v4().to_string();
+            let section_label = join_unique(
+                course
+                    .sections
+                    .iter()
+                    .filter_map(|section| section.section.as_deref()),
+            );
+            let component = join_unique(
+                course
+                    .sections
+                    .iter()
+                    .filter_map(|section| section.component.as_deref()),
+            );
+            let instructor = join_unique(
+                course
+                    .sections
+                    .iter()
+                    .flat_map(|section| section.instructors.iter().map(String::as_str)),
+            );
+            let credits = course
+                .units
+                .as_deref()
+                .and_then(|value| value.parse::<f64>().ok());
+            let color = palette[course_index % palette.len()];
+
+            transaction
+                .execute(
+                    "INSERT INTO courses
+                        (id, semester_id, code, name, section, component, credits, grading_basis,
+                         instructor, color, notes, created_at, updated_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+                    params![
+                        &course_id,
+                        semester_id,
+                        &course.code,
+                        &course.name,
+                        section_label.as_deref(),
+                        component.as_deref(),
+                        credits,
+                        course.grading_basis.as_deref(),
+                        instructor.as_deref(),
+                        color,
+                        Option::<String>::None,
+                        &now,
+                        &now
+                    ],
+                )
+                .map_err(|error| format!("Cannot insert course {}: {error}", course.code))?;
+            summary.imported_courses += 1;
+
+            for section in &course.sections {
+                let Some(start_time) = section.start_time.clone() else {
+                    summary.warnings.push(format!(
+                        "{} {} has no usable meeting time; its sessions were skipped.",
+                        course.code,
+                        section.section.clone().unwrap_or_default()
+                    ));
+                    continue;
+                };
+                let Some(end_time) = section.end_time.clone() else {
+                    summary.warnings.push(format!(
+                        "{} {} has no end time; its sessions were skipped.",
+                        course.code,
+                        section.section.clone().unwrap_or_default()
+                    ));
+                    continue;
+                };
+                if section.days.is_empty() {
+                    summary.warnings.push(format!(
+                        "{} {} has no weekday; its sessions were skipped.",
+                        course.code,
+                        section.section.clone().unwrap_or_default()
+                    ));
+                    continue;
+                }
+
+                for day in &section.days {
+                    let Some(weekday) = weekday_number(day) else {
+                        summary
+                            .warnings
+                            .push(format!("Unknown weekday '{day}' for {}", course.code));
+                        continue;
+                    };
+                    transaction
+                        .execute(
+                            "INSERT INTO class_sessions
+                                (id, course_id, weekday, start_time, end_time, classroom,
+                                 first_date, last_date, recurrence_rule, teaching_weeks,
+                                 created_at, updated_at)
+                             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+                            params![
+                                Uuid::new_v4().to_string(),
+                                &course_id,
+                                weekday,
+                                &start_time,
+                                &end_time,
+                                section.room.as_deref(),
+                                section.start_date.as_deref(),
+                                section.end_date.as_deref(),
+                                Option::<String>::None,
+                                "[]",
+                                &now,
+                                &now
+                            ],
+                        )
+                        .map_err(|error| format!("Cannot insert class session: {error}"))?;
+                    summary.imported_sessions += 1;
+                }
+            }
+        }
+
+        transaction
+            .commit()
+            .map_err(|error| format!("Cannot commit SIS import: {error}"))?;
+        Ok(summary)
     }
 
     pub fn create_semester(&self, input: CreateSemesterInput) -> Result<Semester, String> {
@@ -359,6 +537,98 @@ fn read_semesters(conn: &Connection) -> Result<Vec<Semester>, String> {
         .map_err(|error| format!("Cannot decode semesters: {error}"))
 }
 
+fn read_courses(conn: &Connection, semester_id: &str) -> Result<Vec<Course>, String> {
+    let mut course_statement = conn
+        .prepare(
+            "SELECT id, semester_id, code, name, section, component, credits, grading_basis,
+                    instructor, color, notes
+             FROM courses
+             WHERE semester_id = ?1
+             ORDER BY code ASC, name ASC",
+        )
+        .map_err(|error| format!("Cannot prepare course list: {error}"))?;
+
+    let mut courses = course_statement
+        .query_map([semester_id], |row| {
+            Ok(Course {
+                id: row.get(0)?,
+                semester_id: row.get(1)?,
+                code: row.get(2)?,
+                name: row.get(3)?,
+                section: row.get(4)?,
+                component: row.get(5)?,
+                credits: row.get(6)?,
+                grading_basis: row.get(7)?,
+                instructor: row.get(8)?,
+                color: row.get(9)?,
+                notes: row.get(10)?,
+                sessions: Vec::new(),
+            })
+        })
+        .map_err(|error| format!("Cannot read courses: {error}"))?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|error| format!("Cannot decode courses: {error}"))?;
+
+    let mut session_statement = conn
+        .prepare(
+            "SELECT id, course_id, weekday, start_time, end_time, classroom, first_date, last_date
+             FROM class_sessions
+             WHERE course_id = ?1
+             ORDER BY weekday ASC, start_time ASC",
+        )
+        .map_err(|error| format!("Cannot prepare class session list: {error}"))?;
+
+    for course in &mut courses {
+        course.sessions = session_statement
+            .query_map([&course.id], |row| {
+                Ok(ClassSession {
+                    id: row.get(0)?,
+                    course_id: row.get(1)?,
+                    weekday: row.get(2)?,
+                    start_time: row.get(3)?,
+                    end_time: row.get(4)?,
+                    classroom: row.get(5)?,
+                    first_date: row.get(6)?,
+                    last_date: row.get(7)?,
+                })
+            })
+            .map_err(|error| format!("Cannot read class sessions: {error}"))?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|error| format!("Cannot decode class sessions: {error}"))?;
+    }
+
+    Ok(courses)
+}
+
+fn join_unique<'a>(values: impl IntoIterator<Item = &'a str>) -> Option<String> {
+    let mut seen = HashSet::new();
+    let mut output = Vec::new();
+    for value in values {
+        let value = value.trim();
+        if !value.is_empty() && seen.insert(value.to_string()) {
+            output.push(value.to_string());
+        }
+    }
+    if output.is_empty() {
+        None
+    } else {
+        Some(output.join(" · "))
+    }
+}
+
+fn weekday_number(day: &str) -> Option<i64> {
+    match day {
+        "Mo" => Some(1),
+        "Tu" => Some(2),
+        "We" => Some(3),
+        "Th" => Some(4),
+        "Fr" => Some(5),
+        "Sa" => Some(6),
+        "Su" => Some(7),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -456,5 +726,61 @@ mod tests {
             .expect("create first semester");
         let duplicate = database.create_semester(input);
         assert!(duplicate.is_err());
+    }
+
+    #[test]
+    fn imports_sis_course_and_sessions_once() {
+        let database = test_database();
+        let semester = database
+            .create_semester(CreateSemesterInput {
+                name: "Fall 2026".to_string(),
+                academic_year: "2026–27".to_string(),
+                start_date: "2026-09-01".to_string(),
+                end_date: "2026-12-20".to_string(),
+            })
+            .expect("create semester");
+
+        let sis_course = crate::services::sis::SisCourse {
+            code: "COMP 1022P".to_string(),
+            name: "Introduction to Computing with Java".to_string(),
+            enrollment_status: "Enrolled".to_string(),
+            units: Some("3".to_string()),
+            grading_basis: Some("Graded".to_string()),
+            sections: vec![crate::services::sis::SisClassSection {
+                class_number: Some("1234".to_string()),
+                section: Some("L1".to_string()),
+                component: Some("Lecture".to_string()),
+                days: vec!["Mo".to_string(), "We".to_string()],
+                start_time: Some("09:00".to_string()),
+                end_time: Some("09:50".to_string()),
+                room: Some("Room 1024".to_string()),
+                instructors: vec!["Alice Chan".to_string()],
+                start_date: Some("2026-09-01".to_string()),
+                end_date: Some("2026-11-30".to_string()),
+            }],
+            unparsed_lines: Vec::new(),
+        };
+
+        let summary = database
+            .import_sis_courses(&semester.id, &[sis_course.clone()])
+            .expect("import SIS course");
+        assert_eq!(summary.imported_courses, 1);
+        assert_eq!(summary.imported_sessions, 2);
+        assert_eq!(summary.skipped_courses, 0);
+
+        let courses = database
+            .list_courses(&semester.id)
+            .expect("list imported courses");
+        assert_eq!(courses.len(), 1);
+        assert_eq!(courses[0].code.as_deref(), Some("COMP 1022P"));
+        assert_eq!(courses[0].sessions.len(), 2);
+        assert_eq!(courses[0].sessions[0].weekday, 1);
+        assert_eq!(courses[0].sessions[1].weekday, 3);
+
+        let duplicate = database
+            .import_sis_courses(&semester.id, &[sis_course])
+            .expect("duplicate import is reported");
+        assert_eq!(duplicate.imported_courses, 0);
+        assert_eq!(duplicate.skipped_courses, 1);
     }
 }

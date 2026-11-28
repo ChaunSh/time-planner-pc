@@ -1,6 +1,7 @@
 mod commands;
 mod database;
 mod models;
+mod services;
 
 use database::Database;
 use tauri::Manager;
@@ -20,6 +21,9 @@ pub fn run() {
             commands::get_dashboard,
             commands::list_semesters,
             commands::create_semester,
+            commands::parse_sis_text_command,
+            commands::list_courses,
+            commands::import_sis_courses,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Course Planner");

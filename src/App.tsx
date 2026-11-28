@@ -63,7 +63,13 @@ function App() {
               onOpenSemesters={() => setPage("semesters")}
             />
           )}
-          {page === "courses" && <CoursesPage />}
+          {page === "courses" && (
+            <CoursesPage
+              dashboard={dashboard}
+              onRefresh={refresh}
+              onCreateSemester={() => setSemesterDialogOpen(true)}
+            />
+          )}
           {page === "semesters" && (
             <SemestersPage
               semesters={dashboard?.semesters ?? []}

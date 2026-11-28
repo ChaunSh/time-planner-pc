@@ -69,3 +69,43 @@ pub struct AppInfo {
     pub platform: String,
     pub schema_version: i64,
 }
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClassSession {
+    pub id: String,
+    pub course_id: String,
+    pub weekday: i64,
+    pub start_time: String,
+    pub end_time: String,
+    pub classroom: Option<String>,
+    pub first_date: Option<String>,
+    pub last_date: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Course {
+    pub id: String,
+    pub semester_id: String,
+    pub code: Option<String>,
+    pub name: String,
+    pub section: Option<String>,
+    pub component: Option<String>,
+    pub credits: Option<f64>,
+    pub grading_basis: Option<String>,
+    pub instructor: Option<String>,
+    pub color: Option<String>,
+    pub notes: Option<String>,
+    pub sessions: Vec<ClassSession>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportSummary {
+    pub imported_courses: usize,
+    pub imported_sessions: usize,
+    pub skipped_courses: usize,
+    pub warnings: Vec<String>,
+}
+

@@ -24,11 +24,15 @@ Cross-platform academic calendar and productivity application for **Windows** an
 - Rust domain models, versioned SQLite migration runner, and semester CRUD.
 - SQLite v1 schema: semesters, courses, class_sessions, calendar_events, canvas_deadlines,
   app_settings.
-- Tauri commands: `app_info`, `get_dashboard`, `list_semesters`, `create_semester`.
+- Tauri commands: `app_info`, `get_dashboard`, `list_semesters`, `create_semester`,
+  `list_courses`, `parse_sis_text_command`, `import_sis_courses`.
 - React shell with desktop sidebar/mobile bottom navigation.
 - Material 3 Expressive design tokens, light/dark/system themes, zh/en localization.
 - Week calendar grid with current-time marker, all-day row, and empty state.
 - Semester creation flow persisted through Rust to SQLite.
+- SIS text parser (Rust) with multi-course, multi-section, missing-field, date-format and
+  duplicate-block handling.
+- SIS import preview and confirmation; imported courses/sessions are persisted to SQLite.
 - Generated Windows and Android app icons.
 
 ## Development
@@ -65,7 +69,7 @@ $env:GRADLE_OPTS='-Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=7890 -Dhttp.prox
 See [docs/QA_REPORT.md](docs/QA_REPORT.md) for the full report and known host limitation.
 
 - Frontend TypeScript/Vite production build: **pass**
-- Rust `cargo check` and 3 database tests: **pass**
+- Rust `cargo check` and 10 tests: **pass**
 - Windows release executable + NSIS installer: **built**
 - Windows interactive runtime: **blocked on this host by a WebView2 renderer crash** (not app code)
 - Android aarch64 debug APK: **built**

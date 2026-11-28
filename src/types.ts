@@ -53,3 +53,72 @@ export interface AppInfo {
   platform: string;
   schemaVersion: number;
 }
+
+export interface ClassSession {
+  id: string;
+  courseId: string;
+  weekday: number;
+  startTime: string;
+  endTime: string;
+  classroom?: string | null;
+  firstDate?: string | null;
+  lastDate?: string | null;
+}
+
+export interface Course {
+  id: string;
+  semesterId: string;
+  code?: string | null;
+  name: string;
+  section?: string | null;
+  component?: string | null;
+  credits?: number | null;
+  gradingBasis?: string | null;
+  instructor?: string | null;
+  color?: string | null;
+  notes?: string | null;
+  sessions: ClassSession[];
+}
+
+export interface SisWarning {
+  kind: string;
+  message: string;
+  courseCode?: string | null;
+  line?: number | null;
+}
+
+export interface SisClassSection {
+  classNumber?: string | null;
+  section?: string | null;
+  component?: string | null;
+  days: string[];
+  startTime?: string | null;
+  endTime?: string | null;
+  room?: string | null;
+  instructors: string[];
+  startDate?: string | null;
+  endDate?: string | null;
+}
+
+export interface SisCourse {
+  code: string;
+  name: string;
+  enrollmentStatus: string;
+  units?: string | null;
+  gradingBasis?: string | null;
+  sections: SisClassSection[];
+  unparsedLines: string[];
+}
+
+export interface SisParseResult {
+  courses: SisCourse[];
+  warnings: SisWarning[];
+}
+
+export interface ImportSummary {
+  importedCourses: number;
+  importedSessions: number;
+  skippedCourses: number;
+  warnings: string[];
+}
+

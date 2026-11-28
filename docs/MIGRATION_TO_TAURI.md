@@ -132,7 +132,7 @@ If a legacy Course Planner database is discovered later, the migration procedure
 | 4 | Verify Windows development/production build | Build + installer pass; host WebView2 runtime blocked |
 | 5 | Verify Android development/release APK build | Debug + signed release APK pass; device runtime pending |
 | 6 | Reimplement semester/course/session management | Semester foundation started |
-| 7 | Port SIS parser to Rust with fixtures and tests | Planned |
+| 7 | Port SIS parser to Rust with fixtures and tests | Parser + preview/import done; all fixtures passing |
 | 8 | Calendar day/week/month/agenda views | Week calendar shell started |
 | 9 | Canvas ICS import and deadline state | Planned |
 | 10 | LAN pairing and incremental sync | Planned |
