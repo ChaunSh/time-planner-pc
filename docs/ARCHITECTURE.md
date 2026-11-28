@@ -1,0 +1,127 @@
+# Architecture
+
+> Tauri 2 migration foundation. See [MIGRATION_TO_TAURI.md](MIGRATION_TO_TAURI.md) for the
+> Flutter-era audit and migration mapping, and [QA_REPORT.md](QA_REPORT.md) for build status.
+
+## 1. System shape
+
+```text
+┌──────────────────────────────────────────────────────────────┐
+│ React + TypeScript frontend                                  │
+│  pages · calendar · hooks · services · i18n · M3 tokens      │
+└──────────────────────────────┬───────────────────────────────┘
+                               │ Tauri IPC (explicit commands)
+┌──────────────────────────────▼───────────────────────────────┐
+│ Rust core                                                    │
+│  domain models · SQLite · migrations · validation            │
+│  (next) SIS parser · ICS parser · LAN sync · AI API client   │
+└───────────────┬──────────────────────────────┬───────────────┘
+                │ Windows-only                  │ Android-only
+┌───────────────▼──────────────┐  ┌────────────▼──────────────┐
+│ Windows native module        │  │ Kotlin / Android module   │
+│ window effects, floating     │  │ AppWidget, notifications, │
+│ widget, Credential Manager,  │  │ lifecycle bridge          │
+│ .NET M365 sidecar, AI,       │  │                           │
+│ retention/cleanup            │  │                           │
+└──────────────────────────────┘  └───────────────────────────┘
+```
+
+Shared business logic lives in Rust. Platform-specific functionality is gated by `cfg(target_os)`
+or isolated in native modules. Android must not contain email or AI execution code.
+
+## 2. Repository responsibilities
+
+| Path | Responsibility |
+|---|---|
+| `src/components` | Reusable React shell, icons, dialogs, empty states |
+| `src/pages` | Calendar, courses, semesters, settings |
+| `src/calendar` | Date math and week calendar rendering |
+| `src/hooks` | Tauri-backed data loading |
+| `src/services` | Typed IPC client |
+| `src/i18n` | zh/en message catalog and preference context |
+| `src/styles` | M3 Expressive semantic tokens and component CSS |
+| `src-tauri/src/models.rs` | Serializable domain/DTO models |
+| `src-tauri/src/database.rs` | SQLite connection, migrations, CRUD |
+| `src-tauri/src/commands.rs` | Tauri command boundary |
+| `src-tauri/capabilities` | Explicit window permissions |
+| `src-tauri/gen/android` | Generated Android Gradle project |
+
+## 3. IPC contract (current)
+
+| Command | Input | Output | Notes |
+|---|---|---|---|
+| `app_info` | none | `AppInfo` | Name, version, platform, schema version |
+| `get_dashboard` | none | `DashboardState` | Counts, semesters, upcoming events, active semester |
+| `list_semesters` | none | `Semester[]` | Ordered by start date |
+| `create_semester` | `CreateSemesterInput` | `Semester` | Validates name, dates, duplicates |
+
+Rules:
+
+- The frontend never opens SQLite directly.
+- The frontend receives only structured schedule data.
+- Tokens, email bodies, and raw AI prompts must never cross this IPC boundary.
+- New commands must be added to `generate_handler!` and the capability model reviewed.
+
+## 4. Database v1
+
+Database path: Tauri `app_data_dir()/course_planner.sqlite3`.
+
+| Table | Purpose |
+|---|---|
+| `schema_migrations` | Applied migration versions |
+| `semesters` | Semester metadata and archive flag |
+| `courses` | Course metadata owned by a semester |
+| `class_sessions` | Recurring class sessions |
+| `calendar_events` | Personal/confirmed events and completion state |
+| `canvas_deadlines` | Canvas feed deadlines and manual submission state |
+| `app_settings` | Key/value preferences, active semester |
+
+The migration runner applies ordered SQL migrations transactionally and records each version.
+Future migrations append to the array; existing migrations are immutable.
+
+Windows-private tables (email cache, attachments, raw AI records, tokens) must not be added to the
+shared mobile database. They belong in a separate Windows-only database or a separately guarded
+migration set that Android builds cannot compile or access.
+
+## 5. Security and capability model
+
+Current capability:
+
+```json
+{
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}
+```
+
+No filesystem, shell, HTTP, or opener permission is granted to the frontend. Database access is
+server-side Rust. CSP also restricts remote scripts and connections.
+
+When adding native features:
+
+- Add a narrow command or plugin command rather than broad permissions.
+- Keep OAuth tokens/API keys in Windows Credential Manager/DPAPI or the .NET sidecar.
+- Validate all IPC inputs in Rust.
+- Keep LAN sync TLS-authenticated and paired; never trust a network based on subnet alone.
+
+## 6. UI system
+
+Material 3 Expressive is implemented through semantic CSS variables in
+`src/styles/tokens.css`:
+
+- Primary/secondary/tertiary roles, surfaces, outlines, error roles.
+- Light and dark palettes with a system-following preference.
+- Expressive radii, motion curves, and typography scale.
+- Responsive desktop sidebar and mobile bottom navigation.
+- Completion is represented by both strikethrough and status styling, not color alone.
+
+## 7. Next modules
+
+1. Course and class-session commands + UI.
+2. SIS text parser in Rust with fixtures and tests.
+3. Canvas ICS parser, UID dedupe, submission-state preservation.
+4. Full day/month/agenda calendar views and completion state.
+5. LAN pairing/sync (TLS, device identity, incremental changes).
+6. Windows .NET Microsoft 365 sidecar with named-pipe IPC.
+7. Windows AI review workflow and retention cleanup.
+8. Windows floating widget and Android Kotlin AppWidget.

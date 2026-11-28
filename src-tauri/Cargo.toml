@@ -1,0 +1,36 @@
+[package]
+name = "course-planner"
+version = "0.1.0"
+description = "Course Planner — academic calendar and productivity app"
+authors = ["Course Planner"]
+edition = "2024"
+
+[lib]
+# The `_lib` suffix is required so the library name does not conflict with the binary name.
+name = "course_planner_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rusqlite = { version = "0.43", features = ["bundled"] }
+uuid = { version = "1", features = ["v4"] }
+chrono = { version = "0.4", features = ["serde"] }
+
+# Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
+[profile.dev]
+# This machine's MSVC 14.44 emits D8050 when cc-rs passes /Z7 while compiling
+# sqlite3.c (a process-monitor/debug-record limitation). The application code
+# still has full Rust checks; disable C debug info for local dev builds.
+debug = 0
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+panic = "abort"
+strip = true

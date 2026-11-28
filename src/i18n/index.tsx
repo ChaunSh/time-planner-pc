@@ -1,0 +1,319 @@
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
+import type { Language, ThemeMode } from "../types";
+
+const en = {
+  "app.name": "Course Planner",
+  "app.tagline": "Your academic day, in one place",
+  "nav.calendar": "Calendar",
+  "nav.courses": "Courses",
+  "nav.semesters": "Semesters",
+  "nav.settings": "Settings",
+  "sidebar.semester": "Current semester",
+  "sidebar.noSemester": "No semester yet",
+  "sidebar.local": "Local-first workspace",
+  "common.add": "Add",
+  "common.cancel": "Cancel",
+  "common.save": "Save",
+  "common.close": "Close",
+  "common.retry": "Try again",
+  "common.loading": "Loading…",
+  "common.error": "Something went wrong",
+  "common.comingSoon": "Coming next",
+  "calendar.title": "Academic calendar",
+  "calendar.subtitle": "A clear view of classes, deadlines and the rest of your day.",
+  "calendar.today": "Today",
+  "calendar.previous": "Previous",
+  "calendar.next": "Next",
+  "calendar.day": "Day",
+  "calendar.week": "Week",
+  "calendar.month": "Month",
+  "calendar.agenda": "Agenda",
+  "calendar.noClasses": "No classes this week",
+  "calendar.noClassesHint": "Create a semester, then add courses or import your SIS timetable.",
+  "calendar.createSemester": "Create a semester",
+  "calendar.addCourse": "Add a course",
+  "calendar.upcomingTitle": "Upcoming",
+  "calendar.noUpcoming": "Nothing scheduled yet",
+  "calendar.currentTime": "Now",
+  "calendar.allDay": "All day",
+  "semesters.title": "Semesters",
+  "semesters.subtitle": "Keep every term, including the ones you have finished.",
+  "semesters.add": "New semester",
+  "semesters.name": "Semester name",
+  "semesters.academicYear": "Academic year",
+  "semesters.startDate": "Start date",
+  "semesters.endDate": "End date",
+  "semesters.create": "Create semester",
+  "semesters.emptyTitle": "Start with your first semester",
+  "semesters.emptyHint": "Semesters own courses, sessions and historical schedules. Nothing is overwritten when you switch terms.",
+  "semesters.archived": "Archived",
+  "semesters.active": "Active",
+  "semesters.created": "Created",
+  "semesters.noActive": "No active semester",
+  "semesters.dialogTitle": "New semester",
+  "semesters.dialogHint": "Dates are stored as calendar dates, not UTC midnight.",
+  "semesters.namePlaceholder": "e.g. Fall 2026",
+  "semesters.yearPlaceholder": "e.g. 2026–27",
+  "semesters.creating": "Creating…",
+  "semesters.createdSuccess": "Semester created",
+  "courses.title": "Courses",
+  "courses.subtitle": "Course details, sections and recurring class sessions.",
+  "courses.emptyTitle": "Your course library is empty",
+  "courses.emptyHint": "Course creation and SIS text import are the next migration steps.",
+  "courses.add": "Add course",
+  "settings.title": "Settings",
+  "settings.subtitle": "Appearance, language and the local data boundary.",
+  "settings.appearance": "Appearance",
+  "settings.appearanceBody": "Choose a light, dark or system-following theme for the whole workspace.",
+  "settings.light": "Light",
+  "settings.dark": "Dark",
+  "settings.system": "Follow system",
+  "settings.language": "Language",
+  "settings.languageBody": "Change the interface language without changing course or event data.",
+  "settings.english": "English",
+  "settings.chinese": "简体中文",
+  "settings.appInfo": "Application",
+  "settings.version": "Version",
+  "settings.platform": "Platform",
+  "settings.schema": "Database schema",
+  "settings.database": "Local database",
+  "settings.databaseBody": "Courses, semesters, events and settings are stored in SQLite on this device. No cloud account is required.",
+  "settings.privacy": "Privacy boundary",
+  "settings.privacyBody": "Microsoft 365 email, AI credentials and raw AI data are Windows-only. Android receives structured schedule data only.",
+  "settings.privacyPoint1": "Email bodies and OAuth tokens never leave Windows.",
+  "settings.privacyPoint2": "AI-generated activities require explicit confirmation.",
+  "settings.about": "About this build",
+  "settings.aboutBody": "Tauri 2 + React + TypeScript + Rust. The shared core owns schedule data; platform modules own native capabilities.",
+  "dashboard.semesterSnapshot": "Semester snapshot",
+  "dashboard.courses": "Courses",
+  "dashboard.sessions": "Sessions",
+  "dashboard.events": "Events",
+  "dashboard.deadlines": "Deadlines",
+  "dashboard.localFirst": "Local-first",
+  "dashboard.localFirstBody": "Your schedule is available offline. Cross-device sync will stay LAN-only.",
+  "dashboard.setup": "Foundation ready",
+  "dashboard.setupHint": "SQLite migrations, Rust IPC and the Material 3 shell are connected.",
+  "dashboard.quickActions": "Quick actions",
+  "dashboard.newSemester": "New semester",
+  "dashboard.importSis": "Import SIS text",
+  "errors.runtimeTitle": "Connect the Tauri runtime",
+  "errors.runtimeHint": "This screen loaded without the Tauri IPC bridge. Run `npm run tauri dev` instead of the browser-only dev server.",
+  "errors.dashboardLoad": "Could not load the local workspace.",
+  "errors.saveFailed": "Could not save your changes.",
+  "status.ready": "Ready",
+  "status.empty": "Empty",
+} as const;
+
+type MessageKey = keyof typeof en;
+
+const zh: Record<MessageKey, string> = {
+  "app.name": "课程规划",
+  "app.tagline": "把学术生活收进一个日程",
+  "nav.calendar": "日历",
+  "nav.courses": "课程",
+  "nav.semesters": "学期",
+  "nav.settings": "设置",
+  "sidebar.semester": "当前学期",
+  "sidebar.noSemester": "尚未创建学期",
+  "sidebar.local": "本地优先工作区",
+  "common.add": "添加",
+  "common.cancel": "取消",
+  "common.save": "保存",
+  "common.close": "关闭",
+  "common.retry": "重试",
+  "common.loading": "加载中…",
+  "common.error": "出现错误",
+  "common.comingSoon": "下一步实现",
+  "calendar.title": "学术日历",
+  "calendar.subtitle": "课程、截止日期和一天的安排，清楚呈现。",
+  "calendar.today": "今天",
+  "calendar.previous": "上一周",
+  "calendar.next": "下一周",
+  "calendar.day": "日",
+  "calendar.week": "周",
+  "calendar.month": "月",
+  "calendar.agenda": "议程",
+  "calendar.noClasses": "本周还没有课程",
+  "calendar.noClassesHint": "先创建学期，再添加课程或导入 SIS 课表。",
+  "calendar.createSemester": "创建学期",
+  "calendar.addCourse": "添加课程",
+  "calendar.upcomingTitle": "即将开始",
+  "calendar.noUpcoming": "暂时没有安排",
+  "calendar.currentTime": "现在",
+  "calendar.allDay": "全天",
+  "semesters.title": "学期",
+  "semesters.subtitle": "保留每一个学期，包括已经结束的学期。",
+  "semesters.add": "新建学期",
+  "semesters.name": "学期名称",
+  "semesters.academicYear": "学年",
+  "semesters.startDate": "开始日期",
+  "semesters.endDate": "结束日期",
+  "semesters.create": "创建学期",
+  "semesters.emptyTitle": "从第一个学期开始",
+  "semesters.emptyHint": "课程、课节和历史课表都归属于学期。切换学期不会覆盖旧数据。",
+  "semesters.archived": "已归档",
+  "semesters.active": "当前",
+  "semesters.created": "创建于",
+  "semesters.noActive": "没有当前学期",
+  "semesters.dialogTitle": "新建学期",
+  "semesters.dialogHint": "日期按日历日期保存，不会自动变成 UTC 午夜。",
+  "semesters.namePlaceholder": "例如：2026 秋季",
+  "semesters.yearPlaceholder": "例如：2026–27",
+  "semesters.creating": "创建中…",
+  "semesters.createdSuccess": "学期已创建",
+  "courses.title": "课程",
+  "courses.subtitle": "课程详情、教学班和每周重复课节。",
+  "courses.emptyTitle": "课程库还是空的",
+  "courses.emptyHint": "课程创建和 SIS 文本导入是接下来的迁移步骤。",
+  "courses.add": "添加课程",
+  "settings.title": "设置",
+  "settings.subtitle": "外观、语言和本地数据边界。",
+  "settings.appearance": "外观",
+  "settings.appearanceBody": "选择浅色、深色或跟随系统的主题，应用于整个工作区。",
+  "settings.light": "浅色",
+  "settings.dark": "深色",
+  "settings.system": "跟随系统",
+  "settings.language": "语言",
+  "settings.languageBody": "切换界面语言，不会修改课程或事件数据。",
+  "settings.english": "English",
+  "settings.chinese": "简体中文",
+  "settings.appInfo": "应用信息",
+  "settings.version": "版本",
+  "settings.platform": "平台",
+  "settings.schema": "数据库版本",
+  "settings.database": "本地数据库",
+  "settings.databaseBody": "课程、学期、事件和设置保存在本机 SQLite 中，不要求云端账户。",
+  "settings.privacy": "隐私边界",
+  "settings.privacyBody": "Microsoft 365 邮件、AI 凭据和原始 AI 数据仅限 Windows。Android 只接收结构化日程数据。",
+  "settings.privacyPoint1": "邮件正文和 OAuth 令牌不会离开 Windows。",
+  "settings.privacyPoint2": "AI 生成的活动必须经过明确确认。",
+  "settings.about": "关于此版本",
+  "settings.aboutBody": "Tauri 2 + React + TypeScript + Rust。共享核心负责日程数据，平台模块负责原生能力。",
+  "dashboard.semesterSnapshot": "学期概览",
+  "dashboard.courses": "课程",
+  "dashboard.sessions": "课节",
+  "dashboard.events": "事件",
+  "dashboard.deadlines": "截止日期",
+  "dashboard.localFirst": "本地优先",
+  "dashboard.localFirstBody": "日程可离线使用；跨设备同步将只在局域网内进行。",
+  "dashboard.setup": "基础架构就绪",
+  "dashboard.setupHint": "SQLite 迁移、Rust IPC 和 Material 3 外壳已经连通。",
+  "dashboard.quickActions": "快捷操作",
+  "dashboard.newSemester": "新建学期",
+  "dashboard.importSis": "导入 SIS 文本",
+  "errors.runtimeTitle": "需要连接 Tauri 运行时",
+  "errors.runtimeHint": "此页面没有检测到 Tauri IPC 桥接。请使用 `npm run tauri dev`，不要只启动浏览器开发服务器。",
+  "errors.dashboardLoad": "无法加载本地工作区。",
+  "errors.saveFailed": "无法保存更改。",
+  "status.ready": "就绪",
+  "status.empty": "空",
+};
+
+const messages: Record<Language, Record<MessageKey, string>> = { en, zh };
+
+interface PreferencesContextValue {
+  language: Language;
+  themeMode: ThemeMode;
+  resolvedTheme: "light" | "dark";
+  setLanguage: (language: Language) => void;
+  setThemeMode: (mode: ThemeMode) => void;
+  t: (key: MessageKey, vars?: Record<string, string | number>) => string;
+}
+
+const PreferencesContext = createContext<PreferencesContextValue | null>(null);
+
+function readThemeMode(): ThemeMode {
+  if (typeof window === "undefined") return "system";
+  const saved = window.localStorage.getItem("cp.theme");
+  return saved === "light" || saved === "dark" || saved === "system" ? saved : "system";
+}
+
+function readLanguage(): Language {
+  if (typeof window === "undefined") return "zh";
+  const saved = window.localStorage.getItem("cp.language");
+  return saved === "en" ? "en" : "zh";
+}
+
+function systemTheme(): "light" | "dark" {
+  if (typeof window === "undefined") return "light";
+  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+}
+
+export function PreferencesProvider({ children }: { children: ReactNode }) {
+  const [themeMode, setThemeModeState] = useState<ThemeMode>(readThemeMode);
+  const [language, setLanguageState] = useState<Language>(readLanguage);
+  const [resolvedTheme, setResolvedTheme] = useState<"light" | "dark">(() =>
+    themeMode === "system" ? systemTheme() : themeMode,
+  );
+
+  useEffect(() => {
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const update = () => {
+      setResolvedTheme(themeMode === "system" ? (media.matches ? "dark" : "light") : themeMode);
+    };
+    update();
+    if (themeMode === "system") {
+      media.addEventListener("change", update);
+      return () => media.removeEventListener("change", update);
+    }
+    return undefined;
+  }, [themeMode]);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = resolvedTheme;
+    document.documentElement.lang = language === "zh" ? "zh-CN" : "en";
+  }, [resolvedTheme, language]);
+
+  const setThemeMode = useCallback((mode: ThemeMode) => {
+    setThemeModeState(mode);
+    window.localStorage.setItem("cp.theme", mode);
+  }, []);
+
+  const setLanguage = useCallback((next: Language) => {
+    setLanguageState(next);
+    window.localStorage.setItem("cp.language", next);
+  }, []);
+
+  const t = useCallback(
+    (key: MessageKey, vars?: Record<string, string | number>) => {
+      let message = messages[language][key] ?? key;
+      if (vars) {
+        for (const [name, value] of Object.entries(vars)) {
+          message = message.split(`{${name}}`).join(String(value));
+        }
+      }
+      return message;
+    },
+    [language],
+  );
+
+  const value = useMemo(
+    () => ({
+      language,
+      themeMode,
+      resolvedTheme,
+      setLanguage,
+      setThemeMode,
+      t,
+    }),
+    [language, themeMode, resolvedTheme, setLanguage, setThemeMode, t],
+  );
+
+  return <PreferencesContext.Provider value={value}>{children}</PreferencesContext.Provider>;
+}
+
+export function usePreferences(): PreferencesContextValue {
+  const value = useContext(PreferencesContext);
+  if (!value) throw new Error("usePreferences must be used inside PreferencesProvider");
+  return value;
+}
+
+export type { MessageKey };

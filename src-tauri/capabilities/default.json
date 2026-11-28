@@ -1,0 +1,9 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Minimum capability for the main Course Planner window. Database access stays in Rust commands.",
+  "windows": ["main"],
+  "permissions": [
+    "core:default"
+  ]
+}

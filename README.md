@@ -1,0 +1,91 @@
+# Course Planner
+
+Cross-platform academic calendar and productivity application for **Windows** and **Android**.
+
+> **Stack correction applied:** the approved application framework is **Tauri 2**. The previous
+> Flutter toolchain note is retained only as historical context in [docs/TOOLCHAIN.md](docs/TOOLCHAIN.md).
+> There is no Flutter/Dart application code in this repository.
+
+## Approved stack
+
+| Layer | Technology |
+|---|---|
+| Application framework | Tauri 2 |
+| Frontend | React + TypeScript + Vite |
+| UI | Material 3 Expressive design tokens and React components |
+| Backend | Rust |
+| Database | SQLite via `rusqlite` (bundled) |
+| Windows integrations | Rust/Tauri; .NET companion service for Microsoft 365 later |
+| Android integrations | Kotlin/Android native APIs through Tauri plugins later |
+
+## Current foundation
+
+- Tauri 2 shell with explicit capabilities (`core:default` only).
+- Rust domain models, versioned SQLite migration runner, and semester CRUD.
+- SQLite v1 schema: semesters, courses, class_sessions, calendar_events, canvas_deadlines,
+  app_settings.
+- Tauri commands: `app_info`, `get_dashboard`, `list_semesters`, `create_semester`.
+- React shell with desktop sidebar/mobile bottom navigation.
+- Material 3 Expressive design tokens, light/dark/system themes, zh/en localization.
+- Week calendar grid with current-time marker, all-day row, and empty state.
+- Semester creation flow persisted through Rust to SQLite.
+- Generated Windows and Android app icons.
+
+## Development
+
+```powershell
+npm install
+npm run tauri dev          # Windows desktop development
+npm run tauri build        # Windows production build + installer
+npm run tauri android init # one-time Android project generation
+npm run tauri android dev  # Android development
+npm run tauri android build -- --apk --target aarch64
+```
+
+The Android build requires:
+
+```text
+ANDROID_HOME      = C:\Users\ChaunSh\AppData\Local\Android\Sdk
+NDK_HOME          = C:\Users\ChaunSh\AppData\Local\Android\Sdk\ndk\28.2.13676358
+JAVA_HOME         = C:\Program Files\Eclipse Adoptium\jdk-17.0.20.101-hotspot
+```
+
+This machine needs the local proxy for Cargo/Gradle downloads:
+
+```powershell
+$env:HTTP_PROXY='http://127.0.0.1:7890'
+$env:HTTPS_PROXY='http://127.0.0.1:7890'
+$env:CARGO_HTTP_PROXY='http://127.0.0.1:7890'
+$env:CARGO_HTTP_CHECK_REVOKE='false'
+$env:GRADLE_OPTS='-Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=7890 -Dhttp.proxyHost=127.0.0.1 -Dhttp.proxyPort=7890'
+```
+
+## Verification status
+
+See [docs/QA_REPORT.md](docs/QA_REPORT.md) for the full report and known host limitation.
+
+- Frontend TypeScript/Vite production build: **pass**
+- Rust `cargo check` and 3 database tests: **pass**
+- Windows release executable + NSIS installer: **built**
+- Windows interactive runtime: **blocked on this host by a WebView2 renderer crash** (not app code)
+- Android aarch64 debug APK: **built**
+- Android aarch64 signed release APK: **built and signature-verified**
+- Android runtime on emulator/device: **not yet tested**
+
+## Repository layout
+
+```text
+src/                  React UI, calendar, hooks, services, i18n, styles
+src-tauri/            Rust core, SQLite, Tauri config, capabilities
+src-tauri/gen/android Tauri-generated Android Gradle project
+release/              Current Windows installer and Android release APK
+docs/                 Architecture, migration plan, toolchain and QA docs
+```
+
+## Documentation
+
+- [Migration plan](docs/MIGRATION_TO_TAURI.md)
+- [Architecture](docs/ARCHITECTURE.md)
+- [Tauri toolchain](docs/TOOLCHAIN_TAURI.md)
+- [QA report](docs/QA_REPORT.md)
+- [Historical Flutter toolchain note](docs/TOOLCHAIN.md) — superseded

@@ -1,0 +1,71 @@
+use serde::{Deserialize, Serialize};
+
+/// A semester is the top-level ownership boundary for courses, sessions,
+/// calendar events and Canvas deadlines. Historical semesters are never
+/// overwritten when the active semester changes.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Semester {
+    pub id: String,
+    pub name: String,
+    pub academic_year: String,
+    pub start_date: String,
+    pub end_date: String,
+    pub is_archived: bool,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateSemesterInput {
+    pub name: String,
+    pub academic_year: String,
+    pub start_date: String,
+    pub end_date: String,
+}
+
+/// Lightweight calendar entry returned by the dashboard query. The full
+/// event model will grow in later migrations; keeping this shape stable now
+/// lets the calendar shell render real database data.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CalendarEvent {
+    pub id: String,
+    pub title: String,
+    pub start_at: String,
+    pub end_at: String,
+    pub all_day: bool,
+    pub event_type: String,
+    pub completed: bool,
+    pub location: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EntityCounts {
+    pub semesters: i64,
+    pub courses: i64,
+    pub class_sessions: i64,
+    pub events: i64,
+    pub deadlines: i64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DashboardState {
+    pub schema_version: i64,
+    pub counts: EntityCounts,
+    pub semesters: Vec<Semester>,
+    pub upcoming_events: Vec<CalendarEvent>,
+    pub active_semester_id: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppInfo {
+    pub name: String,
+    pub version: String,
+    pub platform: String,
+    pub schema_version: i64,
+}
