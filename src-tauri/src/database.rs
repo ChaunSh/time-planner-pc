@@ -8,9 +8,10 @@ use tauri::{AppHandle, Manager};
 use uuid::Uuid;
 
 use crate::models::{
-    CalendarEvent, ClassSession, Course, CreateEventInput, CreateSemesterInput, DashboardState,
-    EntityCounts, ImportSummary, Semester,
+    CalendarEvent, CanvasDeadline, CanvasImportSummary, ClassSession, Course, CreateEventInput,
+    CreateSemesterInput, DashboardState, EntityCounts, ImportSummary, Semester,
 };
+use crate::services::canvas::parse_canvas_ics;
 use crate::services::sis::SisCourse;
 
 const MIGRATIONS: &[&str] = &[r#"
@@ -97,6 +98,11 @@ CREATE TABLE app_settings (
     value TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
+"#, r#"
+ALTER TABLE canvas_deadlines ADD COLUMN all_day INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE canvas_deadlines ADD COLUMN is_cancelled INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE canvas_deadlines ADD COLUMN timezone TEXT;
+CREATE INDEX idx_canvas_deadlines_cancelled ON canvas_deadlines(is_cancelled);
 "#];
 
 pub struct Database {
@@ -504,6 +510,151 @@ impl Database {
         Ok(())
     }
 
+    pub fn import_canvas_ics(&self, text: &str) -> Result<CanvasImportSummary, String> {
+        let parsed = parse_canvas_ics(text);
+        let mut summary = CanvasImportSummary {
+            inserted: 0,
+            updated: 0,
+            cancelled: 0,
+            warnings: parsed
+                .warnings
+                .iter()
+                .map(|warning| warning.message.clone())
+                .collect(),
+        };
+        let mut conn = self
+            .conn
+            .lock()
+            .map_err(|_| "Local database lock is unavailable".to_string())?;
+        let transaction = conn
+            .transaction()
+            .map_err(|error| format!("Cannot start Canvas import: {error}"))?;
+        let now = Utc::now().to_rfc3339();
+
+        for event in parsed.events {
+            if event.cancelled {
+                summary.cancelled += 1;
+            }
+            let existing: Option<String> = transaction
+                .query_row(
+                    "SELECT id FROM canvas_deadlines WHERE canvas_uid = ?1",
+                    [&event.uid],
+                    |row| row.get(0),
+                )
+                .optional()
+                .map_err(|error| format!("Cannot check Canvas deadline: {error}"))?;
+
+            if let Some(id) = existing {
+                // Submission status is intentionally not part of this update.
+                transaction
+                    .execute(
+                        "UPDATE canvas_deadlines
+                         SET title = ?1, course_name = ?2, due_at = ?3, description = ?4,
+                             all_day = ?5, is_cancelled = ?6, timezone = ?7,
+                             last_synced_at = ?8, updated_at = ?9
+                         WHERE id = ?10",
+                        params![
+                            &event.title,
+                            event.course_name.as_deref(),
+                            event.due_at.as_deref(),
+                            event.description.as_deref(),
+                            event.all_day as i64,
+                            event.cancelled as i64,
+                            event.timezone.as_deref(),
+                            &now,
+                            &now,
+                            &id
+                        ],
+                    )
+                    .map_err(|error| format!("Cannot update Canvas deadline: {error}"))?;
+                summary.updated += 1;
+            } else {
+                transaction
+                    .execute(
+                        "INSERT INTO canvas_deadlines
+                            (id, canvas_uid, title, course_name, due_at, description,
+                             submission_status, last_synced_at, created_at, updated_at,
+                             all_day, is_cancelled, timezone)
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'not_submitted', ?7, ?8, ?9, ?10, ?11, ?12)",
+                        params![
+                            Uuid::new_v4().to_string(),
+                            &event.uid,
+                            &event.title,
+                            event.course_name.as_deref(),
+                            event.due_at.as_deref(),
+                            event.description.as_deref(),
+                            &now,
+                            &now,
+                            &now,
+                            event.all_day as i64,
+                            event.cancelled as i64,
+                            event.timezone.as_deref()
+                        ],
+                    )
+                    .map_err(|error| format!("Cannot insert Canvas deadline: {error}"))?;
+                summary.inserted += 1;
+            }
+        }
+
+        transaction
+            .commit()
+            .map_err(|error| format!("Cannot commit Canvas import: {error}"))?;
+        Ok(summary)
+    }
+
+    pub fn list_canvas_deadlines(&self, include_cancelled: bool) -> Result<Vec<CanvasDeadline>, String> {
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| "Local database lock is unavailable".to_string())?;
+        let mut statement = conn
+            .prepare(
+                "SELECT id, canvas_uid, title, course_name, due_at, description,
+                        submission_status, all_day, is_cancelled, timezone, last_synced_at
+                 FROM canvas_deadlines
+                 WHERE (?1 = 1 OR is_cancelled = 0)
+                 ORDER BY due_at IS NULL, due_at ASC, title ASC",
+            )
+            .map_err(|error| format!("Cannot prepare Canvas deadline list: {error}"))?;
+        statement
+            .query_map(params![include_cancelled as i64], |row| {
+                Ok(CanvasDeadline {
+                    id: row.get(0)?,
+                    canvas_uid: row.get(1)?,
+                    title: row.get(2)?,
+                    course_name: row.get(3)?,
+                    due_at: row.get(4)?,
+                    description: row.get(5)?,
+                    submission_status: row.get(6)?,
+                    all_day: row.get::<_, i64>(7)? != 0,
+                    cancelled: row.get::<_, i64>(8)? != 0,
+                    timezone: row.get(9)?,
+                    last_synced_at: row.get(10)?,
+                })
+            })
+            .map_err(|error| format!("Cannot read Canvas deadlines: {error}"))?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|error| format!("Cannot decode Canvas deadlines: {error}"))
+    }
+
+    pub fn set_canvas_submission(&self, deadline_id: &str, submitted: bool) -> Result<(), String> {
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| "Local database lock is unavailable".to_string())?;
+        let status = if submitted { "submitted" } else { "not_submitted" };
+        let changed = conn
+            .execute(
+                "UPDATE canvas_deadlines SET submission_status = ?1, updated_at = ?2 WHERE id = ?3",
+                params![status, Utc::now().to_rfc3339(), deadline_id],
+            )
+            .map_err(|error| format!("Cannot update submission status: {error}"))?;
+        if changed == 0 {
+            return Err("Canvas deadline not found".to_string());
+        }
+        Ok(())
+    }
+
     pub fn dashboard(&self) -> Result<DashboardState, String> {
         let conn = self
             .conn
@@ -518,7 +669,7 @@ impl Database {
                     (SELECT COUNT(*) FROM courses),
                     (SELECT COUNT(*) FROM class_sessions),
                     (SELECT COUNT(*) FROM calendar_events),
-                    (SELECT COUNT(*) FROM canvas_deadlines)",
+                    (SELECT COUNT(*) FROM canvas_deadlines WHERE is_cancelled = 0)",
                 [],
                 |row| {
                     Ok(EntityCounts {
@@ -806,7 +957,7 @@ mod tests {
         migrate(&mut conn).expect("second migration");
 
         let version = current_schema_version(&conn).expect("read schema version");
-        assert_eq!(version, 1);
+        assert_eq!(version, 2);
 
         for table in [
             "semesters",
@@ -846,7 +997,7 @@ mod tests {
         assert!(!semesters[0].is_archived);
 
         let dashboard = database.dashboard().expect("read dashboard");
-        assert_eq!(dashboard.schema_version, 1);
+        assert_eq!(dashboard.schema_version, 2);
         assert_eq!(dashboard.counts.semesters, 1);
         assert_eq!(dashboard.counts.courses, 0);
         assert_eq!(dashboard.semesters.len(), 1);
@@ -995,5 +1146,54 @@ mod tests {
             event_type: "personal".to_string(),
         });
         assert!(invalid.is_err());
+    }
+
+    #[test]
+    fn canvas_import_preserves_submission_and_handles_cancellation() {
+        let database = test_database();
+        let first = database
+            .import_canvas_ics(include_str!("../tests/fixtures/canvas/valid.ics"))
+            .expect("import Canvas ICS");
+        assert_eq!(first.inserted, 2);
+        assert_eq!(first.updated, 0);
+
+        let deadlines = database
+            .list_canvas_deadlines(false)
+            .expect("list Canvas deadlines");
+        assert_eq!(deadlines.len(), 2);
+        let target = &deadlines[0];
+        database
+            .set_canvas_submission(&target.id, true)
+            .expect("mark submitted");
+
+        let changed = "BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:assignment-1@canvas\nSUMMARY:Problem Set 1 (revised)\nCATEGORIES:COMP 1022P\nDUE:20260912T155900Z\nSTATUS:CONFIRMED\nEND:VEVENT\nEND:VCALENDAR\n";
+        let second = database
+            .import_canvas_ics(changed)
+            .expect("re-import changed deadline");
+        assert_eq!(second.updated, 1);
+        let deadlines = database
+            .list_canvas_deadlines(false)
+            .expect("list updated deadlines");
+        let updated = deadlines
+            .iter()
+            .find(|deadline| deadline.canvas_uid == "assignment-1@canvas")
+            .expect("updated assignment");
+        assert_eq!(updated.title, "Problem Set 1 (revised)");
+        assert_eq!(updated.submission_status, "submitted");
+
+        let cancelled = database
+            .import_canvas_ics(include_str!("../tests/fixtures/canvas/duplicates_cancelled.ics"))
+            .expect("import cancelled deadline");
+        assert_eq!(cancelled.cancelled, 1);
+        assert!(database
+            .list_canvas_deadlines(false)
+            .expect("hide cancelled deadlines")
+            .iter()
+            .all(|deadline| deadline.canvas_uid != "duplicate@canvas"));
+        assert!(database
+            .list_canvas_deadlines(true)
+            .expect("include cancelled deadlines")
+            .iter()
+            .any(|deadline| deadline.canvas_uid == "duplicate@canvas" && deadline.cancelled));
     }
 }

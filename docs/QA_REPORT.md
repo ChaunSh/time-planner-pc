@@ -18,9 +18,9 @@ Details: [MIGRATION_TO_TAURI.md](MIGRATION_TO_TAURI.md).
 | Check | Command | Result |
 |---|---|---|
 | TypeScript type check | `npm run build` (`tsc`) | Pass |
-| Vite production bundle | `npm run build` | Pass, 41 modules |
+| Vite production bundle | `npm run build` | Pass, 43 modules |
 | Rust compile | `cargo check` | Pass |
-| Rust tests | `cargo test` | 11 passed, 0 failed |
+| Rust tests | `cargo test` | 16 passed, 0 failed |
 | Android debug build | `tauri android build -d --apk --target aarch64` | Pass |
 | Android release build | `tauri android build --apk --target aarch64` | Pass |
 | Android signature verification | `apksigner verify --verbose` | v2 and v3 verified |
@@ -37,13 +37,15 @@ Rust tests cover:
 - Different date formats and duplicate block detection.
 - SIS import into SQLite and duplicate import skipping.
 - Calendar event create/list/complete/delete and invalid time-range rejection.
+- Canvas ICS valid feed, all-day dates, IANA time zones, duplicate UID and cancellation.
+- Canvas re-import preserving manual submission status.
 
 ## 3. Release artifacts
 
 | Artifact | Size | Notes |
 |---|---:|---|
-| `release/CoursePlanner-0.1.0-windows-x64-setup.exe` | 2.49 MiB | NSIS installer |
-| `release/CoursePlanner-0.1.0-android-arm64-release.apk` | 8.94 MiB | aarch64, dev-signed for testing |
+| `release/CoursePlanner-0.1.0-windows-x64-setup.exe` | 2.56 MiB | NSIS installer |
+| `release/CoursePlanner-0.1.0-android-arm64-release.apk` | 10.84 MiB | aarch64, dev-signed for testing |
 
 Checksums: `release/SHA256SUMS.txt`.
 

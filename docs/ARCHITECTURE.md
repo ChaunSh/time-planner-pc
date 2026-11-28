@@ -61,6 +61,10 @@ or isolated in native modules. Android must not contain email or AI execution co
 | `create_event` | `CreateEventInput` | `CalendarEvent` | RFC 3339 validation and event-type whitelist |
 | `set_event_completed` | `{ eventId, completed }` | none | Persists completion state |
 | `delete_event` | `eventId` | none | Local deletion only |
+| `parse_canvas_ics_command` | `text` | `CanvasParseResult` | Pure ICS parser; no DB writes |
+| `import_canvas_ics` | `text` | `CanvasImportSummary` | UID upsert; preserves submission status |
+| `list_canvas_deadlines` | `includeCancelled?` | `CanvasDeadline[]` | Cancelled items hidden by default |
+| `set_canvas_submission` | `{ deadlineId, submitted }` | none | Local status only; never submits to Canvas |
 
 Rules:
 
@@ -69,7 +73,7 @@ Rules:
 - Tokens, email bodies, and raw AI prompts must never cross this IPC boundary.
 - New commands must be added to `generate_handler!` and the capability model reviewed.
 
-## 4. Database v1
+## 4. Database v2
 
 Database path: Tauri `app_data_dir()/course_planner.sqlite3`.
 

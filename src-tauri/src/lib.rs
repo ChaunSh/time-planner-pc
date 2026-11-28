@@ -28,6 +28,10 @@ pub fn run() {
             commands::create_event,
             commands::set_event_completed,
             commands::delete_event,
+            commands::import_canvas_ics,
+            commands::parse_canvas_ics_command,
+            commands::list_canvas_deadlines,
+            commands::set_canvas_submission,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Course Planner");

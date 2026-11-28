@@ -7,10 +7,11 @@ interface TopBarProps {
   onOpenSettings: () => void;
 }
 
-const pageCopy: Record<PageId, { title: "calendar.title" | "courses.title" | "semesters.title" | "settings.title"; subtitle: "calendar.subtitle" | "courses.subtitle" | "semesters.subtitle" | "settings.subtitle" }> = {
+const pageCopy: Record<PageId, { title: "calendar.title" | "courses.title" | "semesters.title" | "canvas.title" | "settings.title"; subtitle: "calendar.subtitle" | "courses.subtitle" | "semesters.subtitle" | "canvas.subtitle" | "settings.subtitle" }> = {
   calendar: { title: "calendar.title", subtitle: "calendar.subtitle" },
   courses: { title: "courses.title", subtitle: "courses.subtitle" },
   semesters: { title: "semesters.title", subtitle: "semesters.subtitle" },
+  canvas: { title: "canvas.title", subtitle: "canvas.subtitle" },
   settings: { title: "settings.title", subtitle: "settings.subtitle" },
 };
 

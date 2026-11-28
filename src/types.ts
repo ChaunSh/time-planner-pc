@@ -1,6 +1,6 @@
 export type Language = "zh" | "en";
 export type ThemeMode = "light" | "dark" | "system";
-export type PageId = "calendar" | "courses" | "semesters" | "settings";
+export type PageId = "calendar" | "courses" | "semesters" | "canvas" | "settings";
 
 export interface Semester {
   id: string;
@@ -131,6 +131,49 @@ export interface ImportSummary {
   importedCourses: number;
   importedSessions: number;
   skippedCourses: number;
+  warnings: string[];
+}
+
+export interface CanvasDeadline {
+  id: string;
+  canvasUid: string;
+  title: string;
+  courseName?: string | null;
+  dueAt?: string | null;
+  description?: string | null;
+  submissionStatus: "not_submitted" | "submitted";
+  allDay: boolean;
+  cancelled: boolean;
+  timezone?: string | null;
+  lastSyncedAt: string;
+}
+
+export interface CanvasIcsEvent {
+  uid: string;
+  title: string;
+  courseName?: string | null;
+  dueAt?: string | null;
+  description?: string | null;
+  allDay: boolean;
+  timezone?: string | null;
+  cancelled: boolean;
+}
+
+export interface CanvasWarning {
+  kind: string;
+  message: string;
+  uid?: string | null;
+}
+
+export interface CanvasParseResult {
+  events: CanvasIcsEvent[];
+  warnings: CanvasWarning[];
+}
+
+export interface CanvasImportSummary {
+  inserted: number;
+  updated: number;
+  cancelled: number;
   warnings: string[];
 }
 

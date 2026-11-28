@@ -2,6 +2,9 @@ import { invoke } from "@tauri-apps/api/core";
 import type {
   AppInfo,
   CalendarEvent,
+  CanvasDeadline,
+  CanvasImportSummary,
+  CanvasParseResult,
   Course,
   CreateEventInput,
   CreateSemesterInput,
@@ -34,6 +37,14 @@ export const api = {
     invoke<void>("set_event_completed", { eventId, completed }),
   deleteEvent: (eventId: string) =>
     invoke<void>("delete_event", { eventId }),
+  parseCanvasIcs: (text: string) =>
+    invoke<CanvasParseResult>("parse_canvas_ics_command", { text }),
+  importCanvasIcs: (text: string) =>
+    invoke<CanvasImportSummary>("import_canvas_ics", { text }),
+  listCanvasDeadlines: (includeCancelled = false) =>
+    invoke<CanvasDeadline[]>("list_canvas_deadlines", { includeCancelled }),
+  setCanvasSubmission: (deadlineId: string, submitted: boolean) =>
+    invoke<void>("set_canvas_submission", { deadlineId, submitted }),
 };
 
 export function errorMessage(error: unknown): string {

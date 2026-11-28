@@ -3,6 +3,7 @@ import { MobileNav, Sidebar } from "./components/Sidebar";
 import { TopBar } from "./components/TopBar";
 import { SemesterDialog } from "./components/SemesterDialog";
 import { CalendarPage } from "./pages/CalendarPage";
+import { CanvasPage } from "./pages/CanvasPage";
 import { CoursesPage } from "./pages/CoursesPage";
 import { SemestersPage } from "./pages/SemestersPage";
 import { SettingsPage } from "./pages/SettingsPage";
@@ -70,6 +71,7 @@ function App() {
               onCreateSemester={() => setSemesterDialogOpen(true)}
             />
           )}
+          {page === "canvas" && <CanvasPage onRefresh={refresh} />}
           {page === "semesters" && (
             <SemestersPage
               semesters={dashboard?.semesters ?? []}

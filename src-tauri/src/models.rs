@@ -123,3 +123,28 @@ pub struct ImportSummary {
     pub warnings: Vec<String>,
 }
 
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CanvasDeadline {
+    pub id: String,
+    pub canvas_uid: String,
+    pub title: String,
+    pub course_name: Option<String>,
+    pub due_at: Option<String>,
+    pub description: Option<String>,
+    pub submission_status: String,
+    pub all_day: bool,
+    pub cancelled: bool,
+    pub timezone: Option<String>,
+    pub last_synced_at: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CanvasImportSummary {
+    pub inserted: usize,
+    pub updated: usize,
+    pub cancelled: usize,
+    pub warnings: Vec<String>,
+}
+

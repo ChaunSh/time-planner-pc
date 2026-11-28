@@ -35,6 +35,9 @@ Cross-platform academic calendar and productivity application for **Windows** an
 - SIS text parser (Rust) with multi-course, multi-section, missing-field, date-format and
   duplicate-block handling.
 - SIS import preview and confirmation; imported courses/sessions are persisted to SQLite.
+- Canvas Calendar Feed (ICS) parsing with UTC/IANA time zones, all-day dates, UID dedupe and
+  cancellation handling.
+- Canvas deadline import preview, manual submission status and preservation across re-imports.
 - Generated Windows and Android app icons.
 
 ## Development
@@ -71,7 +74,7 @@ $env:GRADLE_OPTS='-Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=7890 -Dhttp.prox
 See [docs/QA_REPORT.md](docs/QA_REPORT.md) for the full report and known host limitation.
 
 - Frontend TypeScript/Vite production build: **pass**
-- Rust `cargo check` and 11 tests: **pass**
+- Rust `cargo check` and 16 tests: **pass**
 - Windows release executable + NSIS installer: **built**
 - Windows interactive runtime: **blocked on this host by a WebView2 renderer crash** (not app code)
 - Android aarch64 debug APK: **built**

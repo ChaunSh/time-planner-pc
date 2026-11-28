@@ -3,10 +3,11 @@ use tauri::{AppHandle, State};
 
 use crate::database::Database;
 use crate::models::{
-    AppInfo, CalendarEvent, Course, CreateEventInput, CreateSemesterInput, DashboardState,
-    ImportSummary, Semester,
+    AppInfo, CalendarEvent, CanvasDeadline, CanvasImportSummary, Course, CreateEventInput,
+    CreateSemesterInput, DashboardState, ImportSummary, Semester,
 };
 use crate::services::sis::{parse_sis_text, SisCourse, SisParseResult};
+use crate::services::canvas::{parse_canvas_ics, CanvasParseResult};
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -95,4 +96,34 @@ pub fn set_event_completed(
 #[tauri::command]
 pub fn delete_event(db: State<'_, Database>, event_id: String) -> Result<(), String> {
     db.delete_event(&event_id)
+}
+
+#[tauri::command]
+pub fn import_canvas_ics(
+    db: State<'_, Database>,
+    text: String,
+) -> Result<CanvasImportSummary, String> {
+    db.import_canvas_ics(&text)
+}
+
+#[tauri::command]
+pub fn parse_canvas_ics_command(text: String) -> CanvasParseResult {
+    parse_canvas_ics(&text)
+}
+
+#[tauri::command]
+pub fn list_canvas_deadlines(
+    db: State<'_, Database>,
+    include_cancelled: Option<bool>,
+) -> Result<Vec<CanvasDeadline>, String> {
+    db.list_canvas_deadlines(include_cancelled.unwrap_or(false))
+}
+
+#[tauri::command]
+pub fn set_canvas_submission(
+    db: State<'_, Database>,
+    deadline_id: String,
+    submitted: bool,
+) -> Result<(), String> {
+    db.set_canvas_submission(&deadline_id, submitted)
 }

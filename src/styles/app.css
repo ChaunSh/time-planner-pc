@@ -2711,6 +2711,110 @@
   opacity: 1;
 }
 
+/* Canvas deadlines */
+.dialog__icon--tertiary {
+  background: var(--tertiary-container);
+  color: var(--on-tertiary-container);
+}
+
+.status-badge--error {
+  background: var(--error-container);
+  color: var(--on-error-container);
+}
+
+.toggle-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--on-surface-variant);
+  font-size: 11px;
+  font-weight: 620;
+}
+
+.toggle-label input {
+  accent-color: var(--primary);
+}
+
+.deadline-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.deadline-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 13px;
+  padding: 16px 18px;
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 52%, transparent);
+  border-radius: var(--radius-md);
+  background: var(--surface-container-lowest);
+  box-shadow: var(--shadow-soft);
+  transition:
+    transform var(--motion-fast) var(--ease-expressive),
+    opacity var(--motion-fast) var(--ease-standard);
+}
+
+.deadline-card:hover {
+  transform: translateY(-1px);
+}
+
+.deadline-card.is-completed {
+  opacity: 0.7;
+}
+
+.deadline-card.is-cancelled {
+  opacity: 0.5;
+  border-style: dashed;
+}
+
+.deadline-card__copy {
+  min-width: 0;
+  flex: 1;
+}
+
+.deadline-card__top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.deadline-card h3 {
+  margin-top: 5px;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.deadline-card.is-completed h3 {
+  text-decoration: line-through;
+}
+
+.deadline-card__copy > p {
+  margin-top: 3px;
+  color: var(--on-surface-variant);
+  font-size: 11px;
+}
+
+.deadline-description {
+  overflow: hidden;
+  max-width: 760px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0.8;
+}
+
+@media (max-width: 900px) {
+  .mobile-nav {
+    grid-template-columns: repeat(5, 1fr);
+  }
+
+  .deadline-card {
+    padding: 14px;
+  }
+}
+
 @media (max-width: 900px) {
   .calendar-toolbar__actions {
     width: 100%;

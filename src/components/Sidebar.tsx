@@ -9,10 +9,11 @@ interface SidebarProps {
   onNewSemester: () => void;
 }
 
-const navItems: Array<{ id: PageId; icon: IconName; labelKey: "nav.calendar" | "nav.courses" | "nav.semesters" | "nav.settings" }> = [
+const navItems: Array<{ id: PageId; icon: IconName; labelKey: "nav.calendar" | "nav.courses" | "nav.semesters" | "nav.canvas" | "nav.settings" }> = [
   { id: "calendar", icon: "calendar", labelKey: "nav.calendar" },
   { id: "courses", icon: "book", labelKey: "nav.courses" },
   { id: "semesters", icon: "graduation", labelKey: "nav.semesters" },
+  { id: "canvas", icon: "clock", labelKey: "nav.canvas" },
   { id: "settings", icon: "settings", labelKey: "nav.settings" },
 ];
 
