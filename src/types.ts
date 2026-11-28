@@ -22,6 +22,18 @@ export interface CalendarEvent {
   eventType: string;
   completed: boolean;
   location?: string | null;
+  description?: string | null;
+}
+
+export interface CreateEventInput {
+  semesterId?: string | null;
+  title: string;
+  description?: string | null;
+  location?: string | null;
+  startAt: string;
+  endAt: string;
+  allDay: boolean;
+  eventType: string;
 }
 
 export interface EntityCounts {

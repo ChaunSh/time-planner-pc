@@ -57,6 +57,10 @@ or isolated in native modules. Android must not contain email or AI execution co
 | `list_courses` | `semesterId` | `Course[]` | Includes class sessions |
 | `parse_sis_text_command` | `text` | `SisParseResult` | Pure parser; never writes to SQLite |
 | `import_sis_courses` | `{ semesterId, courses }` | `ImportSummary` | Explicit user-confirmed import; duplicate codes skipped |
+| `list_events` | `semesterId?` | `CalendarEvent[]` | Calendar events for one semester or all |
+| `create_event` | `CreateEventInput` | `CalendarEvent` | RFC 3339 validation and event-type whitelist |
+| `set_event_completed` | `{ eventId, completed }` | none | Persists completion state |
+| `delete_event` | `eventId` | none | Local deletion only |
 
 Rules:
 

@@ -39,6 +39,20 @@ pub struct CalendarEvent {
     pub event_type: String,
     pub completed: bool,
     pub location: Option<String>,
+    pub description: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateEventInput {
+    pub semester_id: Option<String>,
+    pub title: String,
+    pub description: Option<String>,
+    pub location: Option<String>,
+    pub start_at: String,
+    pub end_at: String,
+    pub all_day: bool,
+    pub event_type: String,
 }
 
 #[derive(Debug, Clone, Serialize)]

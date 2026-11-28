@@ -2,14 +2,14 @@ use std::collections::HashSet;
 use std::fs;
 use std::sync::Mutex;
 
-use chrono::{NaiveDate, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use rusqlite::{params, Connection, OptionalExtension};
 use tauri::{AppHandle, Manager};
 use uuid::Uuid;
 
 use crate::models::{
-    CalendarEvent, ClassSession, Course, CreateSemesterInput, DashboardState, EntityCounts,
-    ImportSummary, Semester,
+    CalendarEvent, ClassSession, Course, CreateEventInput, CreateSemesterInput, DashboardState,
+    EntityCounts, ImportSummary, Semester,
 };
 use crate::services::sis::SisCourse;
 
@@ -389,6 +389,121 @@ impl Database {
         Ok(semester)
     }
 
+    pub fn list_events(&self, semester_id: Option<&str>) -> Result<Vec<CalendarEvent>, String> {
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| "Local database lock is unavailable".to_string())?;
+        read_events(&conn, semester_id)
+    }
+
+    pub fn create_event(&self, input: CreateEventInput) -> Result<CalendarEvent, String> {
+        let title = input.title.trim().to_string();
+        if title.is_empty() {
+            return Err("Event title is required".to_string());
+        }
+        if title.chars().count() > 200 {
+            return Err("Event title must be 200 characters or fewer".to_string());
+        }
+
+        let event_type = match input.event_type.as_str() {
+            "course" | "personal" | "deadline" | "exam" => input.event_type,
+            _ => return Err("Unsupported event type".to_string()),
+        };
+        let start = DateTime::parse_from_rfc3339(input.start_at.trim())
+            .map_err(|_| "Start time must be an RFC 3339 date-time".to_string())?;
+        let end = DateTime::parse_from_rfc3339(input.end_at.trim())
+            .map_err(|_| "End time must be an RFC 3339 date-time".to_string())?;
+        if end <= start {
+            return Err("End time must be later than start time".to_string());
+        }
+
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| "Local database lock is unavailable".to_string())?;
+
+        if let Some(semester_id) = &input.semester_id {
+            let exists: i64 = conn
+                .query_row(
+                    "SELECT COUNT(*) FROM semesters WHERE id = ?1",
+                    [semester_id],
+                    |row| row.get(0),
+                )
+                .map_err(|error| format!("Cannot verify semester: {error}"))?;
+            if exists == 0 {
+                return Err("The selected semester does not exist.".to_string());
+            }
+        }
+
+        let event = CalendarEvent {
+            id: Uuid::new_v4().to_string(),
+            title,
+            start_at: start.to_rfc3339(),
+            end_at: end.to_rfc3339(),
+            all_day: input.all_day,
+            event_type,
+            completed: false,
+            location: input.location.and_then(non_empty),
+            description: input.description.and_then(non_empty),
+        };
+        let now = Utc::now().to_rfc3339();
+
+        conn.execute(
+            "INSERT INTO calendar_events
+                (id, semester_id, title, description, location, start_at, end_at, all_day,
+                 event_type, completed, source, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 0, 'local', ?10, ?11)",
+            params![
+                &event.id,
+                input.semester_id,
+                &event.title,
+                event.description.as_deref(),
+                event.location.as_deref(),
+                &event.start_at,
+                &event.end_at,
+                event.all_day as i64,
+                &event.event_type,
+                &now,
+                &now
+            ],
+        )
+        .map_err(|error| format!("Cannot create event: {error}"))?;
+
+        Ok(event)
+    }
+
+    pub fn set_event_completed(&self, event_id: &str, completed: bool) -> Result<(), String> {
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| "Local database lock is unavailable".to_string())?;
+        let changed = conn
+            .execute(
+                "UPDATE calendar_events SET completed = ?1, updated_at = ?2 WHERE id = ?3",
+                params![completed as i64, Utc::now().to_rfc3339(), event_id],
+            )
+            .map_err(|error| format!("Cannot update event status: {error}"))?;
+        if changed == 0 {
+            return Err("Event not found".to_string());
+        }
+        Ok(())
+    }
+
+    pub fn delete_event(&self, event_id: &str) -> Result<(), String> {
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| "Local database lock is unavailable".to_string())?;
+        let changed = conn
+            .execute("DELETE FROM calendar_events WHERE id = ?1", [event_id])
+            .map_err(|error| format!("Cannot delete event: {error}"))?;
+        if changed == 0 {
+            return Err("Event not found".to_string());
+        }
+        Ok(())
+    }
+
     pub fn dashboard(&self) -> Result<DashboardState, String> {
         let conn = self
             .conn
@@ -430,7 +545,7 @@ impl Database {
         let now = Utc::now().to_rfc3339();
         let mut statement = conn
             .prepare(
-                "SELECT id, title, start_at, end_at, all_day, event_type, completed, location
+                "SELECT id, title, start_at, end_at, all_day, event_type, completed, location, description
                  FROM calendar_events
                  WHERE end_at >= ?1
                  ORDER BY start_at ASC
@@ -449,6 +564,7 @@ impl Database {
                     event_type: row.get(5)?,
                     completed: row.get::<_, i64>(6)? != 0,
                     location: row.get(7)?,
+                    description: row.get(8)?,
                 })
             })
             .map_err(|error| format!("Cannot read upcoming events: {error}"))?
@@ -600,8 +716,45 @@ fn read_courses(conn: &Connection, semester_id: &str) -> Result<Vec<Course>, Str
     Ok(courses)
 }
 
-fn join_unique<'a>(values: impl IntoIterator<Item = &'a str>) -> Option<String> {
-    let mut seen = HashSet::new();
+fn read_events(conn: &Connection, semester_id: Option<&str>) -> Result<Vec<CalendarEvent>, String> {
+    let mut statement = conn
+        .prepare(
+            "SELECT id, title, start_at, end_at, all_day, event_type, completed, location, description
+             FROM calendar_events
+             WHERE (?1 IS NULL OR semester_id = ?1)
+             ORDER BY start_at ASC",
+        )
+        .map_err(|error| format!("Cannot prepare event list: {error}"))?;
+
+    statement
+        .query_map(params![semester_id], |row| {
+            Ok(CalendarEvent {
+                id: row.get(0)?,
+                title: row.get(1)?,
+                start_at: row.get(2)?,
+                end_at: row.get(3)?,
+                all_day: row.get::<_, i64>(4)? != 0,
+                event_type: row.get(5)?,
+                completed: row.get::<_, i64>(6)? != 0,
+                location: row.get(7)?,
+                description: row.get(8)?,
+            })
+        })
+        .map_err(|error| format!("Cannot read events: {error}"))?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|error| format!("Cannot decode events: {error}"))
+}
+
+fn non_empty(value: String) -> Option<String> {
+    let value = value.trim().to_string();
+    if value.is_empty() {
+        None
+    } else {
+        Some(value)
+    }
+}
+
+fn join_unique<'a>(values: impl IntoIterator<Item = &'a str>) -> Option<String> {    let mut seen = HashSet::new();
     let mut output = Vec::new();
     for value in values {
         let value = value.trim();
@@ -782,5 +935,65 @@ mod tests {
             .expect("duplicate import is reported");
         assert_eq!(duplicate.imported_courses, 0);
         assert_eq!(duplicate.skipped_courses, 1);
+    }
+
+    #[test]
+    fn event_round_trip_and_completion_state() {
+        let database = test_database();
+        let semester = database
+            .create_semester(CreateSemesterInput {
+                name: "Fall 2026".to_string(),
+                academic_year: "2026–27".to_string(),
+                start_date: "2026-09-01".to_string(),
+                end_date: "2026-12-20".to_string(),
+            })
+            .expect("create semester");
+
+        let event = database
+            .create_event(CreateEventInput {
+                semester_id: Some(semester.id.clone()),
+                title: "Study group".to_string(),
+                description: Some("Review notes".to_string()),
+                location: Some("Library".to_string()),
+                start_at: "2026-09-10T09:00:00+08:00".to_string(),
+                end_at: "2026-09-10T10:00:00+08:00".to_string(),
+                all_day: false,
+                event_type: "personal".to_string(),
+            })
+            .expect("create event");
+        assert!(!event.completed);
+
+        let events = database
+            .list_events(Some(&semester.id))
+            .expect("list events");
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].title, "Study group");
+        assert_eq!(events[0].location.as_deref(), Some("Library"));
+
+        database
+            .set_event_completed(&event.id, true)
+            .expect("complete event");
+        let events = database
+            .list_events(Some(&semester.id))
+            .expect("list completed events");
+        assert!(events[0].completed);
+
+        database.delete_event(&event.id).expect("delete event");
+        assert!(database
+            .list_events(Some(&semester.id))
+            .expect("list events")
+            .is_empty());
+
+        let invalid = database.create_event(CreateEventInput {
+            semester_id: Some(semester.id),
+            title: "Bad".to_string(),
+            description: None,
+            location: None,
+            start_at: "2026-09-10T10:00:00+08:00".to_string(),
+            end_at: "2026-09-10T09:00:00+08:00".to_string(),
+            all_day: false,
+            event_type: "personal".to_string(),
+        });
+        assert!(invalid.is_err());
     }
 }

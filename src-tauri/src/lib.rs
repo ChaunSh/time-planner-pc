@@ -24,6 +24,10 @@ pub fn run() {
             commands::parse_sis_text_command,
             commands::list_courses,
             commands::import_sis_courses,
+            commands::list_events,
+            commands::create_event,
+            commands::set_event_completed,
+            commands::delete_event,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Course Planner");

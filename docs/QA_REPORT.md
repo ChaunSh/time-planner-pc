@@ -18,9 +18,9 @@ Details: [MIGRATION_TO_TAURI.md](MIGRATION_TO_TAURI.md).
 | Check | Command | Result |
 |---|---|---|
 | TypeScript type check | `npm run build` (`tsc`) | Pass |
-| Vite production bundle | `npm run build` | Pass, 36 modules |
+| Vite production bundle | `npm run build` | Pass, 41 modules |
 | Rust compile | `cargo check` | Pass |
-| Rust tests | `cargo test` | 10 passed, 0 failed |
+| Rust tests | `cargo test` | 11 passed, 0 failed |
 | Android debug build | `tauri android build -d --apk --target aarch64` | Pass |
 | Android release build | `tauri android build --apk --target aarch64` | Pass |
 | Android signature verification | `apksigner verify --verbose` | v2 and v3 verified |
@@ -36,13 +36,14 @@ Rust tests cover:
 - Missing instructor, classroom and schedule warnings.
 - Different date formats and duplicate block detection.
 - SIS import into SQLite and duplicate import skipping.
+- Calendar event create/list/complete/delete and invalid time-range rejection.
 
 ## 3. Release artifacts
 
 | Artifact | Size | Notes |
 |---|---:|---|
-| `release/CoursePlanner-0.1.0-windows-x64-setup.exe` | 2.47 MiB | NSIS installer |
-| `release/CoursePlanner-0.1.0-android-arm64-release.apk` | 8.92 MiB | aarch64, dev-signed for testing |
+| `release/CoursePlanner-0.1.0-windows-x64-setup.exe` | 2.49 MiB | NSIS installer |
+| `release/CoursePlanner-0.1.0-android-arm64-release.apk` | 8.94 MiB | aarch64, dev-signed for testing |
 
 Checksums: `release/SHA256SUMS.txt`.
 

@@ -3,7 +3,8 @@ use tauri::{AppHandle, State};
 
 use crate::database::Database;
 use crate::models::{
-    AppInfo, Course, CreateSemesterInput, DashboardState, ImportSummary, Semester,
+    AppInfo, CalendarEvent, Course, CreateEventInput, CreateSemesterInput, DashboardState,
+    ImportSummary, Semester,
 };
 use crate::services::sis::{parse_sis_text, SisCourse, SisParseResult};
 
@@ -64,4 +65,34 @@ pub fn import_sis_courses(
     input: ImportSisInput,
 ) -> Result<ImportSummary, String> {
     db.import_sis_courses(&input.semester_id, &input.courses)
+}
+
+#[tauri::command]
+pub fn list_events(
+    db: State<'_, Database>,
+    semester_id: Option<String>,
+) -> Result<Vec<CalendarEvent>, String> {
+    db.list_events(semester_id.as_deref())
+}
+
+#[tauri::command]
+pub fn create_event(
+    db: State<'_, Database>,
+    input: CreateEventInput,
+) -> Result<CalendarEvent, String> {
+    db.create_event(input)
+}
+
+#[tauri::command]
+pub fn set_event_completed(
+    db: State<'_, Database>,
+    event_id: String,
+    completed: bool,
+) -> Result<(), String> {
+    db.set_event_completed(&event_id, completed)
+}
+
+#[tauri::command]
+pub fn delete_event(db: State<'_, Database>, event_id: String) -> Result<(), String> {
+    db.delete_event(&event_id)
 }

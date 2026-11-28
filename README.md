@@ -29,6 +29,8 @@ Cross-platform academic calendar and productivity application for **Windows** an
 - React shell with desktop sidebar/mobile bottom navigation.
 - Material 3 Expressive design tokens, light/dark/system themes, zh/en localization.
 - Week calendar grid with current-time marker, all-day row, and empty state.
+- Day, week, month and agenda calendar views, including the mobile month heatmap.
+- Personal event creation, completion toggle and deletion.
 - Semester creation flow persisted through Rust to SQLite.
 - SIS text parser (Rust) with multi-course, multi-section, missing-field, date-format and
   duplicate-block handling.
@@ -69,7 +71,7 @@ $env:GRADLE_OPTS='-Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=7890 -Dhttp.prox
 See [docs/QA_REPORT.md](docs/QA_REPORT.md) for the full report and known host limitation.
 
 - Frontend TypeScript/Vite production build: **pass**
-- Rust `cargo check` and 10 tests: **pass**
+- Rust `cargo check` and 11 tests: **pass**
 - Windows release executable + NSIS installer: **built**
 - Windows interactive runtime: **blocked on this host by a WebView2 renderer crash** (not app code)
 - Android aarch64 debug APK: **built**

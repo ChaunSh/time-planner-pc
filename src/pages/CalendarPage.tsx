@@ -1,9 +1,19 @@
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Icon } from "../components/Icon";
-import { EmptyState } from "../components/EmptyState";
+import { EventDialog } from "../components/EventDialog";
+import { AgendaView } from "../calendar/AgendaView";
+import { DayCalendar } from "../calendar/DayCalendar";
+import { MonthCalendar } from "../calendar/MonthCalendar";
 import { WeekCalendar } from "../calendar/WeekCalendar";
-import { addDays, formatMonthDay, startOfWeek } from "../calendar/date";
+import {
+  addDays,
+  formatLongDate,
+  formatMonthDay,
+  startOfMonth,
+  startOfWeek,
+} from "../calendar/date";
 import { usePreferences } from "../i18n";
+import { api, errorMessage } from "../services/tauri";
 import type { CalendarEvent, DashboardState } from "../types";
 
 type CalendarView = "day" | "week" | "month" | "agenda";
@@ -47,7 +57,13 @@ export function CalendarPage({
   const { language, t } = usePreferences();
   const locale = language === "zh" ? "zh-CN" : "en-US";
   const [weekStart, setWeekStart] = useState(() => startOfWeek(new Date()));
+  const [dayCursor, setDayCursor] = useState(() => new Date());
+  const [monthCursor, setMonthCursor] = useState(() => startOfMonth(new Date()));
+  const [agendaDate, setAgendaDate] = useState<Date | null>(null);
   const [view, setView] = useState<CalendarView>("week");
+  const [events, setEvents] = useState<CalendarEvent[]>([]);
+  const [eventsError, setEventsError] = useState<string | null>(null);
+  const [eventDialogOpen, setEventDialogOpen] = useState(false);
 
   const semester = useMemo(() => {
     if (!dashboard) return null;
@@ -58,9 +74,106 @@ export function CalendarPage({
     );
   }, [dashboard]);
 
+  const loadEvents = useCallback(async () => {
+    if (!semester?.id) {
+      setEvents([]);
+      return;
+    }
+    setEventsError(null);
+    try {
+      setEvents(await api.listEvents(semester.id));
+    } catch (cause) {
+      setEventsError(errorMessage(cause));
+    }
+  }, [semester?.id]);
+
+  useEffect(() => {
+    void loadEvents();
+  }, [loadEvents]);
+
   const counts = dashboard?.counts;
   const weekLabel = `${formatMonthDay(weekStart, locale)} – ${formatMonthDay(addDays(weekStart, 6), locale)}`;
-  const yearLabel = weekStart.getFullYear();
+  const monthLabel = new Intl.DateTimeFormat(locale, { month: "long", year: "numeric" }).format(
+    monthCursor,
+  );
+
+  const headerTitle =
+    view === "day"
+      ? formatLongDate(dayCursor, locale)
+      : view === "month"
+        ? monthLabel
+        : view === "agenda"
+          ? agendaDate
+            ? formatLongDate(agendaDate, locale)
+            : t("calendar.upcomingTitle")
+          : weekLabel;
+  const headerSub =
+    view === "week"
+      ? `${weekStart.getFullYear()}`
+      : view === "agenda"
+        ? t("calendar.agendaHint")
+        : view === "month"
+          ? t("calendar.monthHint")
+          : undefined;
+
+  const shift = (amount: number) => {
+    if (view === "day") {
+      setDayCursor((current) => addDays(current, amount));
+    } else if (view === "week") {
+      setWeekStart((current) => addDays(current, amount * 7));
+    } else if (view === "month") {
+      setMonthCursor((current) => new Date(current.getFullYear(), current.getMonth() + amount, 1));
+    } else if (agendaDate) {
+      setAgendaDate((current) => (current ? addDays(current, amount * 7) : null));
+    }
+  };
+
+  const goToday = () => {
+    const now = new Date();
+    setWeekStart(startOfWeek(now));
+    setDayCursor(now);
+    setMonthCursor(startOfMonth(now));
+    setAgendaDate(null);
+    setView("week");
+  };
+
+  const selectView = (next: CalendarView) => {
+    setView(next);
+    if (next === "day") setDayCursor(weekStart);
+    if (next === "month") setMonthCursor(startOfMonth(weekStart));
+    if (next === "agenda") setAgendaDate(null);
+  };
+
+  const openEventFor = (date?: Date) => {
+    if (date) setDayCursor(date);
+    setEventDialogOpen(true);
+  };
+
+  const handleCreated = async () => {
+    await loadEvents();
+    onRetry();
+  };
+
+  const toggleComplete = async (event: CalendarEvent) => {
+    try {
+      await api.setEventCompleted(event.id, !event.completed);
+      await loadEvents();
+      onRetry();
+    } catch (cause) {
+      setEventsError(errorMessage(cause));
+    }
+  };
+
+  const removeEvent = async (event: CalendarEvent) => {
+    if (!window.confirm(t("calendar.deleteConfirm"))) return;
+    try {
+      await api.deleteEvent(event.id);
+      await loadEvents();
+      onRetry();
+    } catch (cause) {
+      setEventsError(errorMessage(cause));
+    }
+  };
 
   return (
     <div className="calendar-layout">
@@ -72,43 +185,64 @@ export function CalendarPage({
                 className="icon-button icon-button--small"
                 type="button"
                 aria-label={t("calendar.previous")}
-                onClick={() => setWeekStart((current) => addDays(current, -7))}
+                onClick={() => shift(-1)}
               >
                 <Icon name="chevron-left" size={18} />
               </button>
-              <button className="btn btn--tonal btn--compact" type="button" onClick={() => setWeekStart(startOfWeek(new Date()))}>
+              <button className="btn btn--tonal btn--compact" type="button" onClick={goToday}>
                 {t("calendar.today")}
               </button>
               <button
                 className="icon-button icon-button--small"
                 type="button"
                 aria-label={t("calendar.next")}
-                onClick={() => setWeekStart((current) => addDays(current, 7))}
+                onClick={() => shift(1)}
               >
                 <Icon name="chevron-right" size={18} />
               </button>
             </div>
             <div>
-              <h2>{weekLabel}</h2>
-              <p>{yearLabel}</p>
+              <h2>{headerTitle}</h2>
+              {headerSub && <p>{headerSub}</p>}
             </div>
           </div>
 
-          <div className="view-switch" role="tablist" aria-label={t("calendar.title")}>
-            {views.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                role="tab"
-                aria-selected={view === item.id}
-                className={`view-switch__item${view === item.id ? " is-active" : ""}`}
-                onClick={() => setView(item.id)}
-              >
-                {t(item.labelKey)}
-              </button>
-            ))}
+          <div className="calendar-toolbar__actions">
+            <div className="view-switch" role="tablist" aria-label={t("calendar.title")}>
+              {views.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={view === item.id}
+                  className={`view-switch__item${view === item.id ? " is-active" : ""}`}
+                  onClick={() => selectView(item.id)}
+                >
+                  {t(item.labelKey)}
+                </button>
+              ))}
+            </div>
+            <button
+              className="btn btn--tonal btn--compact"
+              type="button"
+              onClick={() => openEventFor(undefined)}
+              disabled={!semester}
+            >
+              <Icon name="plus" size={16} />
+              {t("calendar.addEvent")}
+            </button>
           </div>
         </div>
+
+        {eventsError && (
+          <div className="banner banner--error" role="alert">
+            <span>{t("calendar.eventLoadError")}</span>
+            <code>{eventsError}</code>
+            <button className="btn btn--text btn--compact" type="button" onClick={() => void loadEvents()}>
+              {t("common.retry")}
+            </button>
+          </div>
+        )}
 
         {error && !dashboard ? (
           <div className="runtime-error">
@@ -126,23 +260,38 @@ export function CalendarPage({
         ) : view === "week" ? (
           <WeekCalendar
             weekStart={weekStart}
-            events={dashboard?.upcomingEvents ?? []}
+            events={events}
             hasSemester={Boolean(semester)}
             onCreateSemester={onCreateSemester}
             onAddCourse={onAddCourse}
           />
-        ) : view === "agenda" ? (
-          <AgendaPreview events={dashboard?.upcomingEvents ?? []} locale={locale} />
+        ) : view === "day" ? (
+          <DayCalendar
+            day={dayCursor}
+            events={events}
+            onAddEvent={() => openEventFor(dayCursor)}
+            onToggleComplete={(event) => void toggleComplete(event)}
+          />
+        ) : view === "month" ? (
+          <MonthCalendar
+            month={monthCursor}
+            events={events}
+            onSelectDate={(date) => {
+              setDayCursor(date);
+              setAgendaDate(date);
+              setView("agenda");
+            }}
+            onAddEvent={() => openEventFor(monthCursor)}
+          />
         ) : (
-          <div className="view-placeholder">
-            <EmptyState
-              icon={view === "month" ? "calendar" : "clock"}
-              title={`${t(view === "month" ? "calendar.month" : "calendar.day")} · ${t("common.comingSoon")}`}
-              description={t("calendar.noClassesHint")}
-              actionLabel={semester ? t("calendar.addCourse") : t("calendar.createSemester")}
-              onAction={semester ? onAddCourse : onCreateSemester}
-            />
-          </div>
+          <AgendaView
+            events={events}
+            focusDate={agendaDate}
+            locale={locale}
+            onToggleComplete={(event) => void toggleComplete(event)}
+            onDelete={(event) => void removeEvent(event)}
+            onAddEvent={() => openEventFor(agendaDate ?? undefined)}
+          />
         )}
 
         {loading && !dashboard && (
@@ -219,6 +368,14 @@ export function CalendarPage({
           </div>
         </section>
       </aside>
+
+      <EventDialog
+        open={eventDialogOpen}
+        semesterId={semester?.id}
+        initialDate={agendaDate ?? dayCursor}
+        onClose={() => setEventDialogOpen(false)}
+        onCreated={() => void handleCreated()}
+      />
     </div>
   );
 }
@@ -228,36 +385,6 @@ function Stat({ label, value, tone }: { label: string; value: number; tone: stri
     <div className={`stat stat--${tone}`}>
       <strong>{value}</strong>
       <span>{label}</span>
-    </div>
-  );
-}
-
-function AgendaPreview({ events, locale }: { events: CalendarEvent[]; locale: string }) {
-  const { t } = usePreferences();
-  if (events.length === 0) {
-    return (
-      <div className="view-placeholder">
-        <EmptyState icon="calendar" title={t("calendar.noUpcoming")} description={t("calendar.noClassesHint")} />
-      </div>
-    );
-  }
-  return (
-    <div className="agenda-preview">
-      {events.map((event) => (
-        <article key={event.id} className="agenda-row">
-          <span className={`event-dot event-dot--${event.eventType}`} />
-          <div>
-            <h3 className={event.completed ? "is-completed" : undefined}>{event.title}</h3>
-            <p>{formatEventDate(event, locale)}</p>
-          </div>
-          {event.location && (
-            <span className="agenda-location">
-              <Icon name="pin" size={15} />
-              {event.location}
-            </span>
-          )}
-        </article>
-      ))}
     </div>
   );
 }

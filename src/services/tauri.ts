@@ -1,7 +1,9 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
   AppInfo,
+  CalendarEvent,
   Course,
+  CreateEventInput,
   CreateSemesterInput,
   DashboardState,
   ImportSummary,
@@ -24,6 +26,14 @@ export const api = {
     invoke<ImportSummary>("import_sis_courses", {
       input: { semesterId, courses },
     }),
+  listEvents: (semesterId?: string | null) =>
+    invoke<CalendarEvent[]>("list_events", { semesterId: semesterId ?? null }),
+  createEvent: (input: CreateEventInput) =>
+    invoke<CalendarEvent>("create_event", { input }),
+  setEventCompleted: (eventId: string, completed: boolean) =>
+    invoke<void>("set_event_completed", { eventId, completed }),
+  deleteEvent: (eventId: string) =>
+    invoke<void>("delete_event", { eventId }),
 };
 
 export function errorMessage(error: unknown): string {
