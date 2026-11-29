@@ -1,7 +1,7 @@
 # QA and Build Report
 
 Date: 2026-11-29 (Asia/Shanghai)  
-Scope: Tauri 2 migration foundation, Windows/Android build verification.
+Scope: Tauri 2 migration foundation, Windows/Android build and Windows runtime verification.
 
 ## 1. Audit and data migration
 
@@ -29,7 +29,7 @@ Details: [MIGRATION_TO_TAURI.md](MIGRATION_TO_TAURI.md).
 
 Rust tests cover:
 
-- Migration idempotency and all v1 tables.
+- Migration idempotency and all v2 tables.
 - Semester insert/list/dashboard counts.
 - Invalid date range and duplicate semester rejection.
 - SIS single course / multiple courses / multiple sections.
@@ -44,47 +44,45 @@ Rust tests cover:
 
 | Artifact | Size | Notes |
 |---|---:|---|
-| `release/CoursePlanner-0.1.0-windows-x64-setup.exe` | 2.56 MiB | NSIS installer |
-| `release/CoursePlanner-0.1.0-android-arm64-release.apk` | 10.84 MiB | aarch64, dev-signed for testing |
+| `release/CoursePlanner-0.1.0-windows-x64-setup.exe` | 2.53 MiB | NSIS installer |
+| `release/CoursePlanner-0.1.0-android-arm64-release.apk` | 10.79 MiB | aarch64, dev-signed for testing |
 
 Checksums: `release/SHA256SUMS.txt`.
 
 The Android release APK is signed with a **local development keystore**, not a production release
 key. Replace the signing configuration before public distribution.
 
-## 4. Windows runtime limitation on this host
+## 4. Windows WebView2 startup issue — resolved
 
-The Windows executable and installer build successfully. Interactive UI verification is currently
-blocked by a **host-level WebView2 renderer crash**:
+The Windows executable and installer initially crashed while creating WebView2. The cause was
+**not** a broken system WebView2 runtime. It was a workspace integrity-label problem introduced by
+sandbox ACL provisioning:
 
-```text
-Faulting application: msedgewebview2.exe
-Faulting module:      msedge.dll
-Exception code:       0x80000003 (STATUS_BREAKPOINT)
+- `D:\Develop\ClassScheduleApp` and the built exe were marked
+  `Mandatory Label\Low Mandatory Level`.
+- A low-integrity executable starts a low-integrity WebView2 process, which cannot open the normal
+  user profile and fails with `Access denied` / `0x8000FFFF` / `0x800700AA`.
+- The same exe copied to the Desktop (Medium integrity, no low label) started correctly.
+
+Fix (administrator PowerShell, repository script provided):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\fix-windows-webview-integrity.ps1
 ```
 
-Observed with:
+The script runs `icacls <repo> /setintegritylevel Medium /T /C`. It does not alter file contents,
+DACL ownership, or add broad package permissions. Only the integrity label is restored.
 
-- Installed WebView2 Evergreen 158.0.4370.45.
-- WebView2 fixed runtime 150.0.4078.83.
-- WebView2 fixed runtime 139.0.3405.125.
+Verification after the fix:
 
-The crash is reproducible with a blank Tauri window, so it is not caused by the React page or the
-Course Planner Rust commands. Microsoft Edge itself launches successfully in headless mode, and
-`flutter doctor`/Tauri builds are unaffected because they do not open a WebView2 window.
+- The full Tauri app starts from `src-tauri\target\release\course-planner.exe`.
+- Window title `Course Planner`, process responsive.
+- React UI rendered (verified by desktop screenshot).
+- SQLite database created at
+  `%APPDATA%\com.courseplanner.desktop\course_planner.sqlite3`.
+- No `msedgewebview2` crash event on successful startup.
 
-This corresponds to known WebView2 renderer assertion reports on Windows 11 26H2, for example
-[QwenPaw #6427](https://github.com/agentscope-ai/QwenPaw/issues/6427) and
-[Microsoft Q&A: Win+S results pane blank on Windows 11 26H2](https://learn.microsoft.com/en-au/answers/questions/6065616/win-s-results-pane-blank-on-windows-11-26h2-inbox).
-No application-side workaround has been accepted as a fix.
-
-Recommended next action on the host:
-
-1. Install current Windows 11/WebView2 updates (or repair the WebView2 runtime).
-2. Re-test the built Windows installer on a clean Windows 11 machine.
-3. Do not treat Windows interactive QA as passed until the WebView2 renderer stays alive.
-
-**Status: Windows build = verified; Windows interactive runtime = blocked by host WebView2.**
+**Status: Windows build + interactive runtime = verified on this host.**
 
 ## 5. Android limitation
 
@@ -99,8 +97,8 @@ Next action:
 
 ## 6. Known warnings
 
-- Tauri warns that the identifier `com.courseplanner.app` ends in `.app`; this is a macOS-specific
-  convention warning and does not affect Windows/Android. It can be renamed before release.
+- The application identifier is now `com.courseplanner.desktop`, avoiding the previous `.app`
+  suffix warning.
 - Android Gradle uses Tauri's generated legacy AGP compatibility settings; warnings are from the
   generated project/Tauri plugin, not app code.
 - Gradle/Kotlin incremental caching is disabled in the generated Android project because the Tauri

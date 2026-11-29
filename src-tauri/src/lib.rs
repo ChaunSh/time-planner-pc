@@ -4,7 +4,7 @@ mod models;
 mod services;
 
 use database::Database;
-use tauri::Manager;
+use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -14,6 +14,16 @@ pub fn run() {
                 Box::new(std::io::Error::other(error)) as Box<dyn std::error::Error>
             })?;
             app.manage(database);
+
+            let builder =
+                WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
+                    .title("Course Planner")
+                    .inner_size(1280.0, 820.0)
+                    .min_inner_size(960.0, 640.0)
+                    .resizable(true);
+            #[cfg(desktop)]
+            let builder = builder.center();
+            builder.build()?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

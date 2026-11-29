@@ -1,4 +1,4 @@
-package com.courseplanner.app
+package com.courseplanner.desktop
 
 import android.os.Bundle
 import androidx.activity.enableEdgeToEdge

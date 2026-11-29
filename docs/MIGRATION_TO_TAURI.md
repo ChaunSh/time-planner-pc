@@ -74,10 +74,10 @@ Rust core (domain models, SQLite, parsing, sync, AI client)
 No migration is required because no prior Course Planner database exists. The new database is created at runtime under the Tauri application data directory:
 
 ```text
-%APPDATA%\com.courseplanner.app\course_planner.sqlite3
+%APPDATA%\com.courseplanner.desktop\course_planner.sqlite3
 ```
 
-That path is resolved by Tauri, not hardcoded in the frontend. The SQLite schema is versioned with `schema_migrations`; v1 currently contains:
+That path is resolved by Tauri, not hardcoded in the frontend. The SQLite schema is versioned with `schema_migrations`; v2 currently contains:
 
 - `semesters`
 - `courses`
@@ -116,11 +116,11 @@ If a legacy Course Planner database is discovered later, the migration procedure
 
 - Windows release executable and NSIS installer generated successfully.
 - Android aarch64 debug APK and signed release APK generated; APK v2/v3 signature verified.
-- Rust tests: 3 passed (migration idempotency, semester CRUD, validation).
-- Windows interactive runtime verification is blocked on this machine by a WebView2 renderer
-  `0x80000003` crash that reproduces with a blank Tauri window and across WebView2 139/150/158.
-  See [QA_REPORT.md](QA_REPORT.md). This is a host limitation, not a reason to claim runtime
-  verification.
+- Rust tests: 16 passed (schema migrations, semester/course/event/Canvas persistence, SIS/ICS parsers).
+- Windows interactive runtime verified: React UI renders and SQLite is created. An earlier
+  `0x8000FFFF`/`Access denied` startup failure was caused by the workspace/exe being labelled
+  **Low integrity** by sandbox ACL provisioning; restoring Medium integrity fixed it. See
+  [QA_REPORT.md](QA_REPORT.md) and `scripts/fix-windows-webview-integrity.ps1`.
 
 ## 6. Migration sequence
 
@@ -129,7 +129,7 @@ If a legacy Course Planner database is discovered later, the migration procedure
 | 1 | Stop Flutter work; confirm no Flutter app/data in repo | Done |
 | 2 | Audit and document reusable requirements | Done |
 | 3 | Create Tauri 2 + React + TypeScript + Rust foundation | Done |
-| 4 | Verify Windows development/production build | Build + installer pass; host WebView2 runtime blocked |
+| 4 | Verify Windows development/production build | Build + installer + interactive runtime verified |
 | 5 | Verify Android development/release APK build | Debug + signed release APK pass; device runtime pending |
 | 6 | Reimplement semester/course/session management | Semester foundation started |
 | 7 | Port SIS parser to Rust with fixtures and tests | Parser + preview/import done; all fixtures passing |

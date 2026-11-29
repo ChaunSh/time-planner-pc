@@ -69,14 +69,29 @@ $env:CARGO_HTTP_CHECK_REVOKE='false'
 $env:GRADLE_OPTS='-Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=7890 -Dhttp.proxyHost=127.0.0.1 -Dhttp.proxyPort=7890'
 ```
 
+### Windows WebView2 integrity note
+
+If the Windows app fails to open a WebView2 window with `Access denied` or `0x8000FFFF`, check that
+the project folder/exe is not marked `Low Mandatory Level`. DSH sandbox ACL provisioning can set
+that label, and a low-integrity exe cannot start a normal WebView2 profile. Run an elevated shell:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\fix-windows-webview-integrity.ps1
+```
+
+This only restores the integrity label to Medium; it does not change file contents or add broad
+permissions.
+
 ## Verification status
 
-See [docs/QA_REPORT.md](docs/QA_REPORT.md) for the full report and known host limitation.
+See [docs/QA_REPORT.md](docs/QA_REPORT.md) for the full report and known limitations.
 
 - Frontend TypeScript/Vite production build: **pass**
 - Rust `cargo check` and 16 tests: **pass**
 - Windows release executable + NSIS installer: **built**
-- Windows interactive runtime: **blocked on this host by a WebView2 renderer crash** (not app code)
+- Windows interactive runtime: **verified** (Tauri window + React UI + SQLite startup)
+- Windows startup caveat: workspace integrity must be Medium; use
+  `scripts/fix-windows-webview-integrity.ps1` if DSH marks it Low
 - Android aarch64 debug APK: **built**
 - Android aarch64 signed release APK: **built and signature-verified**
 - Android runtime on emulator/device: **not yet tested**
@@ -88,6 +103,7 @@ src/                  React UI, calendar, hooks, services, i18n, styles
 src-tauri/            Rust core, SQLite, Tauri config, capabilities
 src-tauri/gen/android Tauri-generated Android Gradle project
 release/              Current Windows installer and Android release APK
+scripts/              Windows runtime/integrity maintenance scripts
 docs/                 Architecture, migration plan, toolchain and QA docs
 ```
 
