@@ -1,4 +1,4 @@
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs;
 use std::sync::Mutex;
 
@@ -11,7 +11,8 @@ use crate::models::{
     CalendarEvent, CanvasDeadline, CanvasImportSummary, ClassSession, Course, CourseSessionInput,
     CourseWriteInput, CreateCourseInput, CreateEventInput, CreateScheduleExceptionInput,
     CreateSemesterDateInput, CreateSemesterInput, DashboardState, EntityCounts, ImportSummary,
-    ScheduleException, Semester, SemesterDate, UpdateCourseInput, UpdateEventInput,
+    ScheduleException, Semester, SemesterDate, SyncBundle, SyncCourse, SyncDeadline, SyncDeletion,
+    SyncEvent, SyncMergeSummary, SyncSession, UpdateCourseInput, UpdateEventInput,
     UpdateSemesterInput,
 };
 use crate::services::canvas::parse_canvas_ics;
@@ -143,6 +144,14 @@ CREATE TABLE semester_dates (
 );
 CREATE INDEX idx_semester_dates_semester ON semester_dates(semester_id);
 CREATE INDEX idx_semester_dates_start ON semester_dates(start_date);
+"#, r#"
+CREATE TABLE sync_deletions (
+    entity_type TEXT NOT NULL,
+    entity_id TEXT NOT NULL,
+    deleted_at TEXT NOT NULL,
+    PRIMARY KEY (entity_type, entity_id)
+);
+CREATE INDEX idx_sync_deletions_deleted ON sync_deletions(deleted_at);
 "#];
 
 pub struct Database {
@@ -459,6 +468,7 @@ impl Database {
         if deleted == 0 {
             return Err("Course not found".to_string());
         }
+        record_deletion(&conn, "course", course_id, &Utc::now().to_rfc3339())?;
         Ok(())
     }
 
@@ -582,6 +592,12 @@ impl Database {
         if deleted == 0 {
             return Err("Schedule exception not found".to_string());
         }
+        record_deletion(
+            &conn,
+            "schedule_exception",
+            exception_id,
+            &Utc::now().to_rfc3339(),
+        )?;
         Ok(())
     }
 
@@ -708,6 +724,7 @@ impl Database {
         if deleted == 0 {
             return Err("Academic date not found".to_string());
         }
+        record_deletion(&conn, "semester_date", date_id, &Utc::now().to_rfc3339())?;
         Ok(())
     }
 
@@ -1102,6 +1119,12 @@ impl Database {
                 params![semester_id],
             )
             .map_err(|error| format!("Cannot clear active semester: {error}"))?;
+        record_deletion(
+            &transaction,
+            "semester",
+            semester_id,
+            &Utc::now().to_rfc3339(),
+        )?;
         transaction
             .commit()
             .map_err(|error| format!("Cannot commit semester deletion: {error}"))?;
@@ -1280,6 +1303,7 @@ impl Database {
         if changed == 0 {
             return Err("Event not found".to_string());
         }
+        record_deletion(&conn, "event", event_id, &Utc::now().to_rfc3339())?;
         Ok(())
     }
 
@@ -1426,6 +1450,430 @@ impl Database {
             return Err("Canvas deadline not found".to_string());
         }
         Ok(())
+    }
+
+    pub fn export_sync_bundle(&self) -> Result<SyncBundle, String> {
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| "Local database lock is unavailable".to_string())?;
+        Ok(SyncBundle {
+            schema_version: current_schema_version(&conn)?,
+            generated_at: Utc::now().to_rfc3339(),
+            semesters: read_semesters(&conn)?,
+            courses: read_sync_courses(&conn)?,
+            events: read_sync_events(&conn)?,
+            canvas_deadlines: read_sync_deadlines(&conn)?,
+            schedule_exceptions: read_sync_schedule_exceptions(&conn)?,
+            semester_dates: read_sync_semester_dates(&conn)?,
+            deletions: read_sync_deletions(&conn)?,
+        })
+    }
+
+    pub fn merge_sync_bundle(&self, bundle: SyncBundle) -> Result<SyncMergeSummary, String> {
+        let mut summary = SyncMergeSummary::default();
+        let mut conn = self
+            .conn
+            .lock()
+            .map_err(|_| "Local database lock is unavailable".to_string())?;
+        let current = current_schema_version(&conn)?;
+        if bundle.schema_version > current {
+            return Err("Remote database schema is newer than this application".to_string());
+        }
+        let transaction = conn
+            .transaction()
+            .map_err(|error| format!("Cannot start sync merge: {error}"))?;
+
+        for semester in bundle.semesters {
+            match local_updated_at(&transaction, "semesters", &semester.id)? {
+                Some(local) if !incoming_is_newer(&semester.updated_at, &local) => {
+                    summary.skipped += 1;
+                    if local != semester.updated_at {
+                        summary
+                            .conflicts
+                            .push(format!("semester {} kept local version", semester.id));
+                    }
+                }
+                local => {
+                    let existed = local.is_some();
+                    let result = transaction.execute(
+                        "INSERT INTO semesters
+                            (id, name, academic_year, start_date, end_date, is_archived, created_at, updated_at)
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+                         ON CONFLICT(id) DO UPDATE SET
+                            name = excluded.name,
+                            academic_year = excluded.academic_year,
+                            start_date = excluded.start_date,
+                            end_date = excluded.end_date,
+                            is_archived = excluded.is_archived,
+                            updated_at = excluded.updated_at",
+                        params![
+                            &semester.id,
+                            &semester.name,
+                            &semester.academic_year,
+                            &semester.start_date,
+                            &semester.end_date,
+                            semester.is_archived as i64,
+                            &semester.created_at,
+                            &semester.updated_at
+                        ],
+                    );
+                    match result {
+                        Ok(_) if existed => summary.updated += 1,
+                        Ok(_) => summary.inserted += 1,
+                        Err(error) => summary.conflicts.push(format!(
+                            "semester {} skipped: {}",
+                            semester.id, error
+                        )),
+                    }
+                }
+            }
+        }
+
+        for course in bundle.courses {
+            let semester_exists: i64 = transaction
+                .query_row(
+                    "SELECT COUNT(*) FROM semesters WHERE id = ?1",
+                    params![course.semester_id],
+                    |row| row.get(0),
+                )
+                .map_err(|error| format!("Cannot verify synced semester: {error}"))?;
+            if semester_exists == 0 {
+                summary.skipped += 1;
+                summary.conflicts.push(format!(
+                    "course {} skipped because semester {} is missing",
+                    course.id, course.semester_id
+                ));
+                continue;
+            }
+            let local = local_updated_at(&transaction, "courses", &course.id)?;
+            if local.as_ref().is_some_and(|local| !incoming_is_newer(&course.updated_at, local)) {
+                summary.skipped += 1;
+                summary.conflicts.push(format!("course {} kept local version", course.id));
+                continue;
+            }
+            let existed = local.is_some();
+            transaction
+                .execute(
+                    "INSERT INTO courses
+                        (id, semester_id, code, name, section, component, credits, grading_basis,
+                         instructor, color, notes, created_at, updated_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
+                     ON CONFLICT(id) DO UPDATE SET
+                        semester_id = excluded.semester_id,
+                        code = excluded.code,
+                        name = excluded.name,
+                        section = excluded.section,
+                        component = excluded.component,
+                        credits = excluded.credits,
+                        grading_basis = excluded.grading_basis,
+                        instructor = excluded.instructor,
+                        color = excluded.color,
+                        notes = excluded.notes,
+                        updated_at = excluded.updated_at",
+                    params![
+                        &course.id,
+                        &course.semester_id,
+                        course.code.as_deref(),
+                        &course.name,
+                        course.section.as_deref(),
+                        course.component.as_deref(),
+                        course.credits,
+                        course.grading_basis.as_deref(),
+                        course.instructor.as_deref(),
+                        course.color.as_deref(),
+                        course.notes.as_deref(),
+                        &course.created_at,
+                        &course.updated_at
+                    ],
+                )
+                .map_err(|error| format!("Cannot merge synced course: {error}"))?;
+            let mut kept_sessions = HashSet::new();
+            for session in course.sessions {
+                kept_sessions.insert(session.id.clone());
+                transaction
+                    .execute(
+                        "INSERT INTO class_sessions
+                            (id, course_id, weekday, start_time, end_time, classroom, first_date,
+                             last_date, recurrence_rule, teaching_weeks, created_at, updated_at)
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
+                         ON CONFLICT(id) DO UPDATE SET
+                            course_id = excluded.course_id,
+                            weekday = excluded.weekday,
+                            start_time = excluded.start_time,
+                            end_time = excluded.end_time,
+                            classroom = excluded.classroom,
+                            first_date = excluded.first_date,
+                            last_date = excluded.last_date,
+                            recurrence_rule = excluded.recurrence_rule,
+                            teaching_weeks = excluded.teaching_weeks,
+                            updated_at = excluded.updated_at",
+                        params![
+                            &session.id,
+                            &course.id,
+                            session.weekday,
+                            &session.start_time,
+                            &session.end_time,
+                            session.classroom.as_deref(),
+                            session.first_date.as_deref(),
+                            session.last_date.as_deref(),
+                            session.recurrence_rule.as_deref(),
+                            &session.teaching_weeks,
+                            &session.created_at,
+                            &session.updated_at
+                        ],
+                    )
+                    .map_err(|error| format!("Cannot merge synced class session: {error}"))?;
+            }
+            let existing_sessions: Vec<String> = {
+                let mut statement = transaction
+                    .prepare("SELECT id FROM class_sessions WHERE course_id = ?1")
+                    .map_err(|error| format!("Cannot prepare synced sessions: {error}"))?;
+                statement
+                    .query_map(params![course.id], |row| row.get::<_, String>(0))
+                    .map_err(|error| format!("Cannot read synced sessions: {error}"))?
+                    .collect::<Result<Vec<_>, _>>()
+                    .map_err(|error| format!("Cannot decode synced sessions: {error}"))?
+            };
+            for stale in existing_sessions {
+                if !kept_sessions.contains(&stale) {
+                    transaction
+                        .execute("DELETE FROM class_sessions WHERE id = ?1", params![stale])
+                        .map_err(|error| format!("Cannot remove synced session: {error}"))?;
+                }
+            }
+            if existed {
+                summary.updated += 1;
+            } else {
+                summary.inserted += 1;
+            }
+        }
+
+        for event in bundle.events {
+            let local = local_updated_at(&transaction, "calendar_events", &event.id)?;
+            if local.as_ref().is_some_and(|local| !incoming_is_newer(&event.updated_at, local)) {
+                summary.skipped += 1;
+                summary.conflicts.push(format!("event {} kept local version", event.id));
+                continue;
+            }
+            let semester_id = match event.semester_id {
+                Some(id) => {
+                    let exists: i64 = transaction
+                        .query_row(
+                            "SELECT COUNT(*) FROM semesters WHERE id = ?1",
+                            params![id],
+                            |row| row.get(0),
+                        )
+                        .map_err(|error| format!("Cannot verify event semester: {error}"))?;
+                    if exists > 0 { Some(id) } else { None }
+                }
+                None => None,
+            };
+            let existed = local.is_some();
+            transaction
+                .execute(
+                    "INSERT INTO calendar_events
+                        (id, semester_id, title, description, location, start_at, end_at, all_day,
+                         event_type, completed, source, created_at, updated_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
+                     ON CONFLICT(id) DO UPDATE SET
+                        semester_id = excluded.semester_id,
+                        title = excluded.title,
+                        description = excluded.description,
+                        location = excluded.location,
+                        start_at = excluded.start_at,
+                        end_at = excluded.end_at,
+                        all_day = excluded.all_day,
+                        event_type = excluded.event_type,
+                        completed = excluded.completed,
+                        source = excluded.source,
+                        updated_at = excluded.updated_at",
+                    params![
+                        &event.id,
+                        semester_id,
+                        &event.title,
+                        event.description.as_deref(),
+                        event.location.as_deref(),
+                        &event.start_at,
+                        &event.end_at,
+                        event.all_day as i64,
+                        &event.event_type,
+                        event.completed as i64,
+                        &event.source,
+                        &event.created_at,
+                        &event.updated_at
+                    ],
+                )
+                .map_err(|error| format!("Cannot merge synced event: {error}"))?;
+            if existed { summary.updated += 1 } else { summary.inserted += 1 }
+        }
+
+        for deadline in bundle.canvas_deadlines {
+            let existing: Option<(String, String)> = transaction
+                .query_row(
+                    "SELECT id, updated_at FROM canvas_deadlines WHERE canvas_uid = ?1",
+                    params![deadline.canvas_uid],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )
+                .optional()
+                .map_err(|error| format!("Cannot read synced Canvas deadline: {error}"))?;
+            if existing
+                .as_ref()
+                .is_some_and(|(_, local)| !incoming_is_newer(&deadline.updated_at, local))
+            {
+                summary.skipped += 1;
+                summary.conflicts.push(format!("deadline {} kept local version", deadline.id));
+                continue;
+            }
+            let existed = existing.is_some();
+            let id = existing.as_ref().map(|(id, _)| id.clone()).unwrap_or(deadline.id);
+            transaction
+                .execute(
+                    "INSERT INTO canvas_deadlines
+                        (id, canvas_uid, title, course_name, due_at, description, submission_status,
+                         last_synced_at, created_at, updated_at, all_day, is_cancelled, timezone)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
+                     ON CONFLICT(id) DO UPDATE SET
+                        canvas_uid = excluded.canvas_uid,
+                        title = excluded.title,
+                        course_name = excluded.course_name,
+                        due_at = excluded.due_at,
+                        description = excluded.description,
+                        submission_status = excluded.submission_status,
+                        last_synced_at = excluded.last_synced_at,
+                        all_day = excluded.all_day,
+                        is_cancelled = excluded.is_cancelled,
+                        timezone = excluded.timezone,
+                        updated_at = excluded.updated_at",
+                    params![
+                        id,
+                        &deadline.canvas_uid,
+                        &deadline.title,
+                        deadline.course_name.as_deref(),
+                        deadline.due_at.as_deref(),
+                        deadline.description.as_deref(),
+                        &deadline.submission_status,
+                        &deadline.last_synced_at,
+                        &deadline.created_at,
+                        &deadline.updated_at,
+                        deadline.all_day as i64,
+                        deadline.cancelled as i64,
+                        deadline.timezone.as_deref()
+                    ],
+                )
+                .map_err(|error| format!("Cannot merge synced Canvas deadline: {error}"))?;
+            if existed { summary.updated += 1 } else { summary.inserted += 1 }
+        }
+
+        for exception in bundle.schedule_exceptions {
+            let session_exists: i64 = transaction
+                .query_row(
+                    "SELECT COUNT(*) FROM class_sessions WHERE id = ?1",
+                    params![exception.class_session_id],
+                    |row| row.get(0),
+                )
+                .map_err(|error| format!("Cannot verify synced session: {error}"))?;
+            if session_exists == 0 {
+                summary.skipped += 1;
+                continue;
+            }
+            let local = local_updated_at(&transaction, "schedule_exceptions", &exception.id)?;
+            if local.as_ref().is_some_and(|local| !incoming_is_newer(&exception.updated_at, local)) {
+                summary.skipped += 1;
+                summary.conflicts.push(format!("exception {} kept local version", exception.id));
+                continue;
+            }
+            let existed = local.is_some();
+            transaction
+                .execute(
+                    "INSERT INTO schedule_exceptions
+                        (id, class_session_id, original_date, exception_type, new_date, new_start_time,
+                         new_end_time, new_classroom, note, created_at, updated_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
+                     ON CONFLICT(id) DO UPDATE SET
+                        class_session_id = excluded.class_session_id,
+                        original_date = excluded.original_date,
+                        exception_type = excluded.exception_type,
+                        new_date = excluded.new_date,
+                        new_start_time = excluded.new_start_time,
+                        new_end_time = excluded.new_end_time,
+                        new_classroom = excluded.new_classroom,
+                        note = excluded.note,
+                        updated_at = excluded.updated_at",
+                    params![
+                        &exception.id,
+                        &exception.class_session_id,
+                        &exception.original_date,
+                        &exception.exception_type,
+                        exception.new_date.as_deref(),
+                        exception.new_start_time.as_deref(),
+                        exception.new_end_time.as_deref(),
+                        exception.new_classroom.as_deref(),
+                        exception.note.as_deref(),
+                        &exception.created_at,
+                        &exception.updated_at
+                    ],
+                )
+                .map_err(|error| format!("Cannot merge synced exception: {error}"))?;
+            if existed { summary.updated += 1 } else { summary.inserted += 1 }
+        }
+
+        for entry in bundle.semester_dates {
+            let semester_exists: i64 = transaction
+                .query_row(
+                    "SELECT COUNT(*) FROM semesters WHERE id = ?1",
+                    params![entry.semester_id],
+                    |row| row.get(0),
+                )
+                .map_err(|error| format!("Cannot verify academic date semester: {error}"))?;
+            if semester_exists == 0 {
+                summary.skipped += 1;
+                continue;
+            }
+            let local = local_updated_at(&transaction, "semester_dates", &entry.id)?;
+            if local.as_ref().is_some_and(|local| !incoming_is_newer(&entry.updated_at, local)) {
+                summary.skipped += 1;
+                summary.conflicts.push(format!("academic date {} kept local version", entry.id));
+                continue;
+            }
+            let existed = local.is_some();
+            transaction
+                .execute(
+                    "INSERT INTO semester_dates
+                        (id, semester_id, kind, start_date, end_date, title, notes, created_at, updated_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+                     ON CONFLICT(id) DO UPDATE SET
+                        semester_id = excluded.semester_id,
+                        kind = excluded.kind,
+                        start_date = excluded.start_date,
+                        end_date = excluded.end_date,
+                        title = excluded.title,
+                        notes = excluded.notes,
+                        updated_at = excluded.updated_at",
+                    params![
+                        &entry.id,
+                        &entry.semester_id,
+                        &entry.kind,
+                        &entry.start_date,
+                        &entry.end_date,
+                        &entry.title,
+                        entry.notes.as_deref(),
+                        &entry.created_at,
+                        &entry.updated_at
+                    ],
+                )
+                .map_err(|error| format!("Cannot merge synced academic date: {error}"))?;
+            if existed { summary.updated += 1 } else { summary.inserted += 1 }
+        }
+
+        for deletion in bundle.deletions {
+            apply_sync_deletion(&transaction, &deletion, &mut summary)?;
+        }
+
+        transaction
+            .commit()
+            .map_err(|error| format!("Cannot commit sync merge: {error}"))?;
+        Ok(summary)
     }
 
     pub fn dashboard(&self) -> Result<DashboardState, String> {
@@ -1643,6 +2091,98 @@ fn validate_schedule_exception(
         new_classroom,
         note,
     })
+}
+
+fn record_deletion(
+    conn: &Connection,
+    entity_type: &str,
+    entity_id: &str,
+    deleted_at: &str,
+) -> Result<(), String> {
+    conn.execute(
+        "INSERT INTO sync_deletions (entity_type, entity_id, deleted_at)
+         VALUES (?1, ?2, ?3)
+         ON CONFLICT(entity_type, entity_id)
+         DO UPDATE SET deleted_at = excluded.deleted_at",
+        params![entity_type, entity_id, deleted_at],
+    )
+    .map_err(|error| format!("Cannot record deletion tombstone: {error}"))?;
+    Ok(())
+}
+
+fn local_updated_at(
+    conn: &Connection,
+    table: &str,
+    entity_id: &str,
+) -> Result<Option<String>, String> {
+    let sql = match table {
+        "semesters" | "courses" | "calendar_events" | "schedule_exceptions" | "semester_dates" => {
+            format!("SELECT updated_at FROM {table} WHERE id = ?1")
+        }
+        _ => return Err("Unsupported sync entity table".to_string()),
+    };
+    conn.query_row(&sql, params![entity_id], |row| row.get(0))
+        .optional()
+        .map_err(|error| format!("Cannot read local sync version: {error}"))
+}
+
+fn incoming_is_newer(incoming: &str, local: &str) -> bool {
+    match (
+        DateTime::parse_from_rfc3339(incoming),
+        DateTime::parse_from_rfc3339(local),
+    ) {
+        (Ok(incoming), Ok(local)) => incoming > local,
+        _ => incoming > local,
+    }
+}
+
+fn apply_sync_deletion(
+    transaction: &rusqlite::Transaction<'_>,
+    deletion: &SyncDeletion,
+    summary: &mut SyncMergeSummary,
+) -> Result<(), String> {
+    let (table, delete_sql) = match deletion.entity_type.as_str() {
+        "semester" => ("semesters", "DELETE FROM semesters WHERE id = ?1"),
+        "course" => ("courses", "DELETE FROM courses WHERE id = ?1"),
+        "event" => ("calendar_events", "DELETE FROM calendar_events WHERE id = ?1"),
+        "schedule_exception" => (
+            "schedule_exceptions",
+            "DELETE FROM schedule_exceptions WHERE id = ?1",
+        ),
+        "semester_date" => ("semester_dates", "DELETE FROM semester_dates WHERE id = ?1"),
+        _ => return Ok(()),
+    };
+    let local = local_updated_at(transaction, table, &deletion.entity_id)?;
+    if local
+        .as_ref()
+        .is_some_and(|local| !incoming_is_newer(&deletion.deleted_at, local))
+    {
+        summary.skipped += 1;
+        summary.conflicts.push(format!(
+            "{} {} kept local version over deletion",
+            deletion.entity_type, deletion.entity_id
+        ));
+        return Ok(());
+    }
+    if deletion.entity_type == "semester" {
+        transaction
+            .execute(
+                "DELETE FROM calendar_events WHERE semester_id = ?1",
+                params![deletion.entity_id],
+            )
+            .map_err(|error| format!("Cannot delete synced semester events: {error}"))?;
+    }
+    transaction
+        .execute(delete_sql, params![deletion.entity_id])
+        .map_err(|error| format!("Cannot apply synced deletion: {error}"))?;
+    record_deletion(
+        transaction,
+        &deletion.entity_type,
+        &deletion.entity_id,
+        &deletion.deleted_at,
+    )?;
+    summary.deleted += 1;
+    Ok(())
 }
 
 fn validate_teaching_weeks(value: Option<&str>) -> Result<String, String> {
@@ -1975,6 +2515,224 @@ fn read_courses(conn: &Connection, semester_id: &str) -> Result<Vec<Course>, Str
     Ok(courses)
 }
 
+fn read_sync_courses(conn: &Connection) -> Result<Vec<SyncCourse>, String> {
+    let mut courses = {
+        let mut statement = conn
+            .prepare(
+                "SELECT id, semester_id, code, name, section, component, credits, grading_basis,
+                        instructor, color, notes, created_at, updated_at
+                 FROM courses
+                 ORDER BY semester_id ASC, code ASC, name ASC",
+            )
+            .map_err(|error| format!("Cannot prepare sync courses: {error}"))?;
+        statement
+            .query_map([], |row| {
+                Ok(SyncCourse {
+                    id: row.get(0)?,
+                    semester_id: row.get(1)?,
+                    code: row.get(2)?,
+                    name: row.get(3)?,
+                    section: row.get(4)?,
+                    component: row.get(5)?,
+                    credits: row.get(6)?,
+                    grading_basis: row.get(7)?,
+                    instructor: row.get(8)?,
+                    color: row.get(9)?,
+                    notes: row.get(10)?,
+                    created_at: row.get(11)?,
+                    updated_at: row.get(12)?,
+                    sessions: Vec::new(),
+                })
+            })
+            .map_err(|error| format!("Cannot read sync courses: {error}"))?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|error| format!("Cannot decode sync courses: {error}"))?
+    };
+    let mut by_id: HashMap<String, usize> = HashMap::new();
+    for (index, course) in courses.iter().enumerate() {
+        by_id.insert(course.id.clone(), index);
+    }
+    let mut statement = conn
+        .prepare(
+            "SELECT id, course_id, weekday, start_time, end_time, classroom, first_date, last_date,
+                    recurrence_rule, teaching_weeks, created_at, updated_at
+             FROM class_sessions
+             ORDER BY course_id ASC, weekday ASC, start_time ASC",
+        )
+        .map_err(|error| format!("Cannot prepare sync sessions: {error}"))?;
+    let sessions = statement
+        .query_map([], |row| {
+            Ok(SyncSession {
+                id: row.get(0)?,
+                course_id: row.get(1)?,
+                weekday: row.get(2)?,
+                start_time: row.get(3)?,
+                end_time: row.get(4)?,
+                classroom: row.get(5)?,
+                first_date: row.get(6)?,
+                last_date: row.get(7)?,
+                recurrence_rule: row.get(8)?,
+                teaching_weeks: row.get(9)?,
+                created_at: row.get(10)?,
+                updated_at: row.get(11)?,
+            })
+        })
+        .map_err(|error| format!("Cannot read sync sessions: {error}"))?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|error| format!("Cannot decode sync sessions: {error}"))?;
+    for session in sessions {
+        if let Some(index) = by_id.get(&session.course_id) {
+            courses[*index].sessions.push(session);
+        }
+    }
+    Ok(courses)
+}
+
+fn read_sync_events(conn: &Connection) -> Result<Vec<SyncEvent>, String> {
+    let mut statement = conn
+        .prepare(
+            "SELECT id, semester_id, title, description, location, start_at, end_at, all_day,
+                    event_type, completed, source, created_at, updated_at
+             FROM calendar_events
+             ORDER BY start_at ASC",
+        )
+        .map_err(|error| format!("Cannot prepare sync events: {error}"))?;
+    statement
+        .query_map([], |row| {
+            Ok(SyncEvent {
+                id: row.get(0)?,
+                semester_id: row.get(1)?,
+                title: row.get(2)?,
+                description: row.get(3)?,
+                location: row.get(4)?,
+                start_at: row.get(5)?,
+                end_at: row.get(6)?,
+                all_day: row.get::<_, i64>(7)? != 0,
+                event_type: row.get(8)?,
+                completed: row.get::<_, i64>(9)? != 0,
+                source: row.get(10)?,
+                created_at: row.get(11)?,
+                updated_at: row.get(12)?,
+            })
+        })
+        .map_err(|error| format!("Cannot read sync events: {error}"))?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|error| format!("Cannot decode sync events: {error}"))
+}
+
+fn read_sync_deadlines(conn: &Connection) -> Result<Vec<SyncDeadline>, String> {
+    let mut statement = conn
+        .prepare(
+            "SELECT id, canvas_uid, title, course_name, due_at, description, submission_status,
+                    last_synced_at, created_at, updated_at, all_day, is_cancelled, timezone
+             FROM canvas_deadlines
+             ORDER BY due_at ASC",
+        )
+        .map_err(|error| format!("Cannot prepare sync deadlines: {error}"))?;
+    statement
+        .query_map([], |row| {
+            Ok(SyncDeadline {
+                id: row.get(0)?,
+                canvas_uid: row.get(1)?,
+                title: row.get(2)?,
+                course_name: row.get(3)?,
+                due_at: row.get(4)?,
+                description: row.get(5)?,
+                submission_status: row.get(6)?,
+                last_synced_at: row.get(7)?,
+                created_at: row.get(8)?,
+                updated_at: row.get(9)?,
+                all_day: row.get::<_, i64>(10)? != 0,
+                cancelled: row.get::<_, i64>(11)? != 0,
+                timezone: row.get(12)?,
+            })
+        })
+        .map_err(|error| format!("Cannot read sync deadlines: {error}"))?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|error| format!("Cannot decode sync deadlines: {error}"))
+}
+
+fn read_sync_schedule_exceptions(conn: &Connection) -> Result<Vec<ScheduleException>, String> {
+    let mut statement = conn
+        .prepare(
+            "SELECT e.id, e.class_session_id, s.course_id, e.original_date, e.exception_type,
+                    e.new_date, e.new_start_time, e.new_end_time, e.new_classroom, e.note,
+                    e.created_at, e.updated_at
+             FROM schedule_exceptions e
+             JOIN class_sessions s ON s.id = e.class_session_id
+             ORDER BY e.original_date ASC",
+        )
+        .map_err(|error| format!("Cannot prepare sync exceptions: {error}"))?;
+    statement
+        .query_map([], |row| {
+            Ok(ScheduleException {
+                id: row.get(0)?,
+                class_session_id: row.get(1)?,
+                course_id: row.get(2)?,
+                original_date: row.get(3)?,
+                exception_type: row.get(4)?,
+                new_date: row.get(5)?,
+                new_start_time: row.get(6)?,
+                new_end_time: row.get(7)?,
+                new_classroom: row.get(8)?,
+                note: row.get(9)?,
+                created_at: row.get(10)?,
+                updated_at: row.get(11)?,
+            })
+        })
+        .map_err(|error| format!("Cannot read sync exceptions: {error}"))?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|error| format!("Cannot decode sync exceptions: {error}"))
+}
+
+fn read_sync_semester_dates(conn: &Connection) -> Result<Vec<SemesterDate>, String> {
+    let mut statement = conn
+        .prepare(
+            "SELECT id, semester_id, kind, start_date, end_date, title, notes, created_at, updated_at
+             FROM semester_dates
+             ORDER BY start_date ASC",
+        )
+        .map_err(|error| format!("Cannot prepare sync academic dates: {error}"))?;
+    statement
+        .query_map([], |row| {
+            Ok(SemesterDate {
+                id: row.get(0)?,
+                semester_id: row.get(1)?,
+                kind: row.get(2)?,
+                start_date: row.get(3)?,
+                end_date: row.get(4)?,
+                title: row.get(5)?,
+                notes: row.get(6)?,
+                created_at: row.get(7)?,
+                updated_at: row.get(8)?,
+            })
+        })
+        .map_err(|error| format!("Cannot read sync academic dates: {error}"))?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|error| format!("Cannot decode sync academic dates: {error}"))
+}
+
+fn read_sync_deletions(conn: &Connection) -> Result<Vec<SyncDeletion>, String> {
+    let mut statement = conn
+        .prepare(
+            "SELECT entity_type, entity_id, deleted_at
+             FROM sync_deletions
+             ORDER BY deleted_at ASC",
+        )
+        .map_err(|error| format!("Cannot prepare sync deletions: {error}"))?;
+    statement
+        .query_map([], |row| {
+            Ok(SyncDeletion {
+                entity_type: row.get(0)?,
+                entity_id: row.get(1)?,
+                deleted_at: row.get(2)?,
+            })
+        })
+        .map_err(|error| format!("Cannot read sync deletions: {error}"))?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|error| format!("Cannot decode sync deletions: {error}"))
+}
+
 fn read_events(conn: &Connection, semester_id: Option<&str>) -> Result<Vec<CalendarEvent>, String> {
     let mut statement = conn
         .prepare(
@@ -2118,7 +2876,7 @@ mod tests {
         migrate(&mut conn).expect("second migration");
 
         let version = current_schema_version(&conn).expect("read schema version");
-        assert_eq!(version, 5);
+        assert_eq!(version, 6);
 
         for table in [
             "semesters",
@@ -2129,6 +2887,7 @@ mod tests {
             "app_settings",
             "schedule_exceptions",
             "semester_dates",
+            "sync_deletions",
         ] {
             let exists: i64 = conn
                 .query_row(
@@ -2160,7 +2919,7 @@ mod tests {
         assert!(!semesters[0].is_archived);
 
         let dashboard = database.dashboard().expect("read dashboard");
-        assert_eq!(dashboard.schema_version, 5);
+        assert_eq!(dashboard.schema_version, 6);
         assert_eq!(dashboard.counts.semesters, 1);
         assert_eq!(dashboard.counts.courses, 0);
         assert_eq!(dashboard.semesters.len(), 1);
@@ -2646,6 +3405,151 @@ mod tests {
                 .expect("list")
                 .len(),
             1
+        );
+    }
+
+    #[test]
+    fn sync_bundle_round_trips_schedule_data_and_deletions() {
+        let source = test_database();
+        let target = test_database();
+        let semester = source
+            .create_semester(CreateSemesterInput {
+                name: "Fall 2026".to_string(),
+                academic_year: "2026-27".to_string(),
+                start_date: "2026-09-01".to_string(),
+                end_date: "2026-12-20".to_string(),
+            })
+            .expect("create semester");
+        let course = source
+            .create_course(CreateCourseInput {
+                semester_id: semester.id.clone(),
+                course: CourseWriteInput {
+                    code: Some("SYNC 101".to_string()),
+                    name: "Sync Course".to_string(),
+                    section: None,
+                    component: None,
+                    credits: None,
+                    grading_basis: None,
+                    instructor: None,
+                    color: None,
+                    notes: None,
+                    sessions: vec![CourseSessionInput {
+                        id: None,
+                        weekday: 2,
+                        start_time: "09:00".to_string(),
+                        end_time: "10:00".to_string(),
+                        classroom: None,
+                        first_date: None,
+                        last_date: None,
+                        teaching_weeks: None,
+                    }],
+                },
+            })
+            .expect("create course");
+        source
+            .create_schedule_exception(CreateScheduleExceptionInput {
+                class_session_id: course.sessions[0].id.clone(),
+                original_date: "2026-09-08".to_string(),
+                exception_type: "cancelled".to_string(),
+                new_date: None,
+                new_start_time: None,
+                new_end_time: None,
+                new_classroom: None,
+                note: None,
+            })
+            .expect("create exception");
+        let event = source
+            .create_event(CreateEventInput {
+                semester_id: Some(semester.id.clone()),
+                title: "Sync Event".to_string(),
+                description: None,
+                location: None,
+                start_at: "2026-09-10T09:00:00+08:00".to_string(),
+                end_at: "2026-09-10T10:00:00+08:00".to_string(),
+                all_day: false,
+                event_type: "personal".to_string(),
+            })
+            .expect("create event");
+        source
+            .create_semester_date(CreateSemesterDateInput {
+                semester_id: semester.id.clone(),
+                kind: "holiday".to_string(),
+                start_date: "2026-10-01".to_string(),
+                end_date: "2026-10-01".to_string(),
+                title: "Sync Holiday".to_string(),
+                notes: None,
+            })
+            .expect("create academic date");
+
+        let bundle = source.export_sync_bundle().expect("export bundle");
+        assert_eq!(bundle.semesters.len(), 1);
+        assert_eq!(bundle.courses.len(), 1);
+        assert_eq!(bundle.schedule_exceptions.len(), 1);
+        let summary = target.merge_sync_bundle(bundle).expect("merge bundle");
+        assert!(summary.inserted > 0);
+        assert_eq!(target.list_semesters().expect("list").len(), 1);
+        assert_eq!(
+            target.list_courses(&semester.id).expect("courses")[0]
+                .sessions
+                .len(),
+            1
+        );
+        assert_eq!(target.list_events(None).expect("events").len(), 1);
+        assert_eq!(
+            target
+                .list_schedule_exceptions(Some(&semester.id))
+                .expect("exceptions")
+                .len(),
+            1
+        );
+
+        source.delete_event(&event.id).expect("delete event");
+        target
+            .merge_sync_bundle(source.export_sync_bundle().expect("export deletion"))
+            .expect("merge deletion");
+        assert!(target.list_events(None).expect("events").is_empty());
+
+        source
+            .delete_semester(&semester.id)
+            .expect("delete semester");
+        target
+            .merge_sync_bundle(source.export_sync_bundle().expect("export semester deletion"))
+            .expect("merge semester deletion");
+        assert!(target.list_semesters().expect("list").is_empty());
+        assert!(target.list_events(None).expect("events").is_empty());
+    }
+
+    #[test]
+    fn sync_merge_keeps_newer_local_changes() {
+        let source = test_database();
+        let target = test_database();
+        let semester = source
+            .create_semester(CreateSemesterInput {
+                name: "Fall 2026".to_string(),
+                academic_year: "2026-27".to_string(),
+                start_date: "2026-09-01".to_string(),
+                end_date: "2026-12-20".to_string(),
+            })
+            .expect("create semester");
+        target
+            .merge_sync_bundle(source.export_sync_bundle().expect("initial bundle"))
+            .expect("initial merge");
+        target
+            .update_semester(UpdateSemesterInput {
+                id: semester.id.clone(),
+                name: "Local newer name".to_string(),
+                academic_year: "2026-27".to_string(),
+                start_date: "2026-09-01".to_string(),
+                end_date: "2026-12-20".to_string(),
+            })
+            .expect("local update");
+        let summary = target
+            .merge_sync_bundle(source.export_sync_bundle().expect("older bundle"))
+            .expect("merge older bundle");
+        assert!(summary.skipped > 0);
+        assert_eq!(
+            target.list_semesters().expect("list")[0].name,
+            "Local newer name"
         );
     }
 

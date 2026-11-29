@@ -48,6 +48,8 @@ pub fn run() {
             commands::list_semester_dates,
             commands::create_semester_date,
             commands::delete_semester_date,
+            commands::export_sync_bundle,
+            commands::merge_sync_bundle,
             commands::import_sis_courses,
             commands::list_events,
             commands::create_event,

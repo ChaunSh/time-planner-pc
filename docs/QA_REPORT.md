@@ -20,7 +20,7 @@ Details: [MIGRATION_TO_TAURI.md](MIGRATION_TO_TAURI.md).
 | TypeScript type check | `npm run build` (`tsc`) | Pass |
 | Vite production bundle | `npm run build` | Pass, 51 modules |
 | Rust compile | `cargo check` | Pass |
-| Rust tests | `cargo test` | 25 passed, 0 failed |
+| Rust tests | `cargo test` | 27 passed, 0 failed |
 | Android debug build | `tauri android build -d --apk --target aarch64` | Pass |
 | Android release build | `tauri android build --apk --target aarch64` | Pass |
 | Android signature verification | `apksigner verify --verbose` | v2 and v3 verified |
@@ -29,7 +29,7 @@ Details: [MIGRATION_TO_TAURI.md](MIGRATION_TO_TAURI.md).
 
 Rust tests cover:
 
-- Migration idempotency and all v5 tables.
+- Migration idempotency and all v6 tables.
 - Semester insert/list/dashboard counts.
 - Semester update, first-semester auto-activation, active switching, archive/unarchive and delete.
 - Teaching-week patterns: every week, odd, even, normalized custom ranges, and invalid inputs.
@@ -37,6 +37,8 @@ Rust tests cover:
 - Course edits retain existing session IDs and their schedule exceptions; removing sessions cascades
   only those sessions' exceptions.
 - Academic dates: holiday/exam creation, list, invalid range rejection, delete.
+- Synchronization core: snapshot export/merge across two databases, idempotent same-timestamp merge,
+  newer-local conflict preservation, event deletion tombstone and semester deletion tombstone.
 - Manual course creation with multiple sessions, transactional update, delete, and time/weekday validation.
 - Invalid date range and duplicate semester rejection.
 - SIS single course / multiple courses / multiple sections.
@@ -122,6 +124,9 @@ Verification after the fix:
 - Course/session linkage was verified through the running Tauri app: editing a course with an
   existing session ID updated the room/name while the cancelled occurrence exception remained
   attached. Test data was removed.
+- Sync bundle commands were verified through the running Tauri app: export contained the schedule
+  arrays and no private data; merging the same snapshot was idempotent; deleting a semester produced
+  a tombstone. Test data was removed.
 
 **Status: Windows build + interactive runtime = verified on this host.**
 

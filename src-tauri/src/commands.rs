@@ -6,8 +6,8 @@ use crate::models::{
     AppInfo, CalendarEvent, CanvasDeadline, CanvasFeedStatus, CanvasFeedSyncResult,
     CanvasImportSummary, Course, CreateCourseInput, CreateEventInput, CreateScheduleExceptionInput,
     CreateSemesterDateInput, CreateSemesterInput, DashboardState, ImportSummary,
-    ScheduleException, Semester, SemesterDate, UpdateCourseInput, UpdateEventInput,
-    UpdateSemesterInput,
+    ScheduleException, Semester, SemesterDate, SyncBundle, SyncMergeSummary, UpdateCourseInput,
+    UpdateEventInput, UpdateSemesterInput,
 };
 use crate::services::canvas::{parse_canvas_ics, CanvasParseResult};
 use crate::services::canvas_feed;
@@ -161,6 +161,19 @@ pub fn delete_semester_date(
     date_id: String,
 ) -> Result<(), String> {
     db.delete_semester_date(&date_id)
+}
+
+#[tauri::command]
+pub fn export_sync_bundle(db: State<'_, Database>) -> Result<SyncBundle, String> {
+    db.export_sync_bundle()
+}
+
+#[tauri::command]
+pub fn merge_sync_bundle(
+    db: State<'_, Database>,
+    bundle: SyncBundle,
+) -> Result<SyncMergeSummary, String> {
+    db.merge_sync_bundle(bundle)
 }
 
 #[tauri::command]

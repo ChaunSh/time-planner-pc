@@ -183,7 +183,7 @@ pub struct UpdateCourseInput {
     pub course: CourseWriteInput,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ScheduleException {
     pub id: String,
@@ -213,7 +213,7 @@ pub struct CreateScheduleExceptionInput {
     pub note: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SemesterDate {
     pub id: String,
@@ -236,6 +236,110 @@ pub struct CreateSemesterDateInput {
     pub end_date: String,
     pub title: String,
     pub notes: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncSession {
+    pub id: String,
+    pub course_id: String,
+    pub weekday: i64,
+    pub start_time: String,
+    pub end_time: String,
+    pub classroom: Option<String>,
+    pub first_date: Option<String>,
+    pub last_date: Option<String>,
+    pub recurrence_rule: Option<String>,
+    pub teaching_weeks: String,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncCourse {
+    pub id: String,
+    pub semester_id: String,
+    pub code: Option<String>,
+    pub name: String,
+    pub section: Option<String>,
+    pub component: Option<String>,
+    pub credits: Option<f64>,
+    pub grading_basis: Option<String>,
+    pub instructor: Option<String>,
+    pub color: Option<String>,
+    pub notes: Option<String>,
+    pub created_at: String,
+    pub updated_at: String,
+    pub sessions: Vec<SyncSession>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncEvent {
+    pub id: String,
+    pub semester_id: Option<String>,
+    pub title: String,
+    pub description: Option<String>,
+    pub location: Option<String>,
+    pub start_at: String,
+    pub end_at: String,
+    pub all_day: bool,
+    pub event_type: String,
+    pub completed: bool,
+    pub source: String,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncDeadline {
+    pub id: String,
+    pub canvas_uid: String,
+    pub title: String,
+    pub course_name: Option<String>,
+    pub due_at: Option<String>,
+    pub description: Option<String>,
+    pub submission_status: String,
+    pub all_day: bool,
+    pub cancelled: bool,
+    pub timezone: Option<String>,
+    pub last_synced_at: String,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncDeletion {
+    pub entity_type: String,
+    pub entity_id: String,
+    pub deleted_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncBundle {
+    pub schema_version: i64,
+    pub generated_at: String,
+    pub semesters: Vec<Semester>,
+    pub courses: Vec<SyncCourse>,
+    pub events: Vec<SyncEvent>,
+    pub canvas_deadlines: Vec<SyncDeadline>,
+    pub schedule_exceptions: Vec<ScheduleException>,
+    pub semester_dates: Vec<SemesterDate>,
+    pub deletions: Vec<SyncDeletion>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncMergeSummary {
+    pub inserted: usize,
+    pub updated: usize,
+    pub skipped: usize,
+    pub deleted: usize,
+    pub conflicts: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]

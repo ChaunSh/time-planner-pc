@@ -68,6 +68,8 @@ or isolated in native modules. Android must not contain email or AI execution co
 | `list_semester_dates` | `semesterId` | `SemesterDate[]` | Holidays, special teaching, exams, academic dates |
 | `create_semester_date` | `CreateSemesterDateInput` | `SemesterDate` | Validates kind, range, title |
 | `delete_semester_date` | `dateId` | none | Removes one academic date |
+| `export_sync_bundle` | none | `SyncBundle` | Schedule-only snapshot + deletion tombstones |
+| `merge_sync_bundle` | `SyncBundle` | `SyncMergeSummary` | Transactional LWW merge, preserves newer local changes |
 | `parse_sis_text_command` | `text` | `SisParseResult` | Pure parser; never writes to SQLite |
 | `import_sis_courses` | `{ semesterId, courses }` | `ImportSummary` | Explicit user-confirmed import; duplicate codes skipped |
 | `list_events` | `semesterId?` | `CalendarEvent[]` | Calendar events for one semester or all |
@@ -97,7 +99,7 @@ Rules:
   `canvas-feed-synced` / `canvas-feed-sync-failed` events containing only non-secret data.
 - New commands must be added to `generate_handler!` and the capability model reviewed.
 
-## 4. Database v5
+## 4. Database v6
 
 Database path: Tauri `app_data_dir()/course_planner.sqlite3`.
 
@@ -109,6 +111,7 @@ Database path: Tauri `app_data_dir()/course_planner.sqlite3`.
 | `class_sessions` | Recurring class sessions, including `teaching_weeks` patterns |
 | `schedule_exceptions` | Per-occurrence cancellation, move or make-up; original rule untouched |
 | `semester_dates` | Holidays, special teaching days, exam periods and academic dates |
+| `sync_deletions` | Tombstones for deleted synchronized entities |
 | `calendar_events` | Personal/confirmed events and completion state |
 | `canvas_deadlines` | Canvas feed deadlines and manual submission state |
 | `app_settings` | Key/value preferences, active semester |
@@ -122,6 +125,8 @@ Migration v4 adds `schedule_exceptions`, which is applied after recurring occurr
 a cancelled exception removes the occurrence, moved replaces it, and make-up adds an extra one.
 Migration v5 adds `semester_dates`; holidays suppress recurring course occurrences unless the same
 date is also a special teaching day, and academic date ranges render as all-day calendar items.
+Migration v6 adds `sync_deletions` and the schedule-only `SyncBundle` merge commands. Network
+pairing/transport is layered on top and must never include email, credentials or raw AI data.
 
 Deleting a semester is explicit and confirmed. It removes the semester, its courses/sessions and its
 calendar events in one transaction, while Canvas deadlines remain global and unaffected.
