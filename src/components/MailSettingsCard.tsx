@@ -3,7 +3,13 @@ import { Icon } from "./Icon";
 import { useAppInfo } from "../hooks/useAppInfo";
 import { usePreferences } from "../i18n";
 import { api, errorMessage } from "../services/tauri";
-import type { MailAuthStatus, MailConfig, MailRetention, MailServiceStatus } from "../types";
+import type {
+  MailAuthStatus,
+  MailConfig,
+  MailRetention,
+  MailServiceStatus,
+  MailSyncResult,
+} from "../types";
 
 const emptyConfig: MailConfig = {
   clientId: "",
@@ -21,6 +27,7 @@ export function MailSettingsCard() {
   const [config, setConfig] = useState<MailConfig>(emptyConfig);
   const [auth, setAuth] = useState<MailAuthStatus | null>(null);
   const [retention, setRetention] = useState<MailRetention | null>(null);
+  const [syncResult, setSyncResult] = useState<MailSyncResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -105,6 +112,45 @@ export function MailSettingsCard() {
       setNotice(t("settings.mailCleanupDone"));
     });
 
+  const refreshAuth = () =>
+    run(async () => {
+      setAuth(await api.mailServiceCall<MailAuthStatus>("auth_status"));
+    });
+
+  const signIn = () =>
+    run(async () => {
+      const device = await api.mailServiceCall<{
+        started: boolean;
+        inProgress: boolean;
+        userCode?: string;
+        verificationUrl?: string;
+      }>("start_auth");
+      setAuth({
+        configured: true,
+        authenticated: false,
+        inProgress: true,
+        userCode: device.userCode ?? null,
+        verificationUrl: device.verificationUrl ?? null,
+        message: t("settings.mailSignInStarted"),
+      });
+      setNotice(null);
+    });
+
+  const signOut = () =>
+    run(async () => {
+      await api.mailServiceCall("sign_out");
+      setSyncResult(null);
+      await refreshAuth();
+      setNotice(t("settings.mailSignedOutNotice"));
+    });
+
+  const fetchMail = () =>
+    run(async () => {
+      const result = await api.mailServiceCall<MailSyncResult>("sync_now");
+      setSyncResult(result);
+      setNotice(t("settings.mailFetched", { count: result.fetched }));
+    });
+
   return (
     <section className="settings-card settings-card--wide">
       <div className="settings-card__head">
@@ -147,8 +193,60 @@ export function MailSettingsCard() {
               </strong>
               <p>{auth?.message ?? t("settings.mailAuthUnknown")}</p>
               {auth?.account && <p>{auth.account}</p>}
+              {auth?.userCode && !auth.authenticated && (
+                <div className="mail-device-code">
+                  <span>{t("settings.mailDeviceCode")}</span>
+                  <strong>{auth.userCode}</strong>
+                  {auth.verificationUrl && (
+                    <a href={auth.verificationUrl} target="_blank" rel="noreferrer">
+                      {t("settings.mailOpenSignIn")}
+                    </a>
+                  )}
+                </div>
+              )}
+            </div>
+            <div className="mail-auth-actions">
+              {auth?.authenticated ? (
+                <>
+                  <button className="btn btn--tonal btn--compact" type="button" onClick={() => void fetchMail()} disabled={busy}>
+                    {t("settings.mailFetch")}
+                  </button>
+                  <button className="btn btn--text btn--compact" type="button" onClick={() => void signOut()} disabled={busy}>
+                    {t("settings.mailSignOut")}
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button className="btn btn--filled btn--compact" type="button" onClick={() => void signIn()} disabled={busy}>
+                    {t("settings.mailSignIn")}
+                  </button>
+                  <button className="btn btn--text btn--compact" type="button" onClick={() => void refreshAuth()} disabled={busy}>
+                    {t("settings.mailRefreshAuth")}
+                  </button>
+                </>
+              )}
             </div>
           </div>
+
+          {syncResult && (
+            <div className="mail-preview">
+              <div className="mail-preview__head">
+                <strong>{t("settings.mailRecent", { mailbox: syncResult.mailbox })}</strong>
+                <span>{syncResult.message}</span>
+              </div>
+              {syncResult.messages.length === 0 ? (
+                <p className="rail-muted">{t("settings.mailNoMessages")}</p>
+              ) : (
+                syncResult.messages.map((message) => (
+                  <div key={message.uid} className="mail-preview-row">
+                    <strong>{message.subject || t("settings.mailNoSubject")}</strong>
+                    <span>{message.from}</span>
+                    <small>{message.date ? new Date(message.date).toLocaleString() : ""}</small>
+                  </div>
+                ))
+              )}
+            </div>
+          )}
 
           <h3 className="settings-subheading">{t("settings.mailAccount")}</h3>
           <div className="mail-config-grid">

@@ -2,6 +2,11 @@ using System.IO.Pipes;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using MailKit;
+using MailKit.Net.Imap;
+using MailKit.Security;
+using Microsoft.Identity.Client;
+using MimeKit;
 
 namespace CoursePlanner.MailService;
 
@@ -29,6 +34,19 @@ internal static class Program
         "CoursePlannerMail");
     private static readonly string SettingsPath = Path.Combine(SettingsDirectory, "settings.json");
     private static string PipeName = "courseplanner-mail-v1";
+    private static readonly string[] MailScopes =
+    {
+        "https://outlook.office.com/IMAP.AccessAsUser.All",
+        "offline_access",
+    };
+    private static readonly object AuthSync = new();
+    private static bool AuthInProgress;
+    private static string? PendingUserCode;
+    private static string? PendingVerificationUrl;
+    private static string? PendingMessage;
+    private static string? PendingAuthError;
+    private static DateTimeOffset? PendingExpiresAt;
+    private static string? SignedInAccount;
 
     private static async Task<int> Main(string[] args)
     {
@@ -116,7 +134,16 @@ internal static class Program
                     result = SetConfig(parameters);
                     break;
                 case "auth_status":
-                    result = AuthStatus();
+                    result = await AuthStatusAsync();
+                    break;
+                case "start_auth":
+                    result = await StartAuthAsync();
+                    break;
+                case "sign_out":
+                    result = await SignOutAsync();
+                    break;
+                case "sync_now":
+                    result = await SyncNowAsync();
                     break;
                 case "get_retention":
                     var retention = LoadSettings();
@@ -153,6 +180,16 @@ internal static class Program
         catch (JsonException)
         {
             await WriteErrorAsync(writer, id, "Invalid JSON request");
+            return false;
+        }
+        catch (ArgumentException exception)
+        {
+            await WriteErrorAsync(writer, id, exception.Message);
+            return false;
+        }
+        catch (InvalidOperationException exception)
+        {
+            await WriteErrorAsync(writer, id, exception.Message);
             return false;
         }
         catch (Exception)
@@ -205,19 +242,256 @@ internal static class Program
         };
     }
 
-    private static JsonNode AuthStatus()
+    private static IPublicClientApplication BuildMsalApp(MailSettings settings)
+    {
+        var authority = $"https://login.microsoftonline.com/{settings.Tenant.Trim()}";
+        return PublicClientApplicationBuilder
+            .Create(settings.ClientId.Trim())
+            .WithAuthority(authority)
+            .WithRedirectUri(settings.RedirectUri.Trim())
+            .Build();
+    }
+
+    private static async Task<JsonNode> AuthStatusAsync()
     {
         var settings = LoadSettings();
         var configured = !string.IsNullOrWhiteSpace(settings.ClientId)
             && !string.IsNullOrWhiteSpace(settings.Tenant);
+        if (!configured)
+        {
+            return new JsonObject
+            {
+                ["configured"] = false,
+                ["authenticated"] = false,
+                ["account"] = null,
+                ["inProgress"] = false,
+                ["message"] = "Microsoft 365 client configuration is missing",
+            };
+        }
+
+        IAccount? account = null;
+        try
+        {
+            var app = BuildMsalApp(settings);
+            account = (await app.GetAccountsAsync()).FirstOrDefault();
+        }
+        catch (Exception)
+        {
+            // A malformed public client configuration is reported below without exposing details.
+        }
+
+        lock (AuthSync)
+        {
+            var authenticated = account is not null;
+            if (authenticated)
+            {
+                SignedInAccount = account!.Username;
+            }
+            return new JsonObject
+            {
+                ["configured"] = true,
+                ["authenticated"] = authenticated,
+                ["account"] = account?.Username,
+                ["inProgress"] = AuthInProgress,
+                ["userCode"] = PendingUserCode,
+                ["verificationUrl"] = PendingVerificationUrl,
+                ["expiresAt"] = PendingExpiresAt?.ToString("o"),
+                ["message"] = PendingAuthError
+                    ?? (AuthInProgress
+                        ? "Enter the device code in the Microsoft sign-in page"
+                        : authenticated
+                            ? "Signed in"
+                            : "Not signed in"),
+            };
+        }
+    }
+
+    private static async Task<JsonNode> StartAuthAsync()
+    {
+        var settings = LoadSettings();
+        if (string.IsNullOrWhiteSpace(settings.ClientId) || string.IsNullOrWhiteSpace(settings.Tenant))
+        {
+            throw new ArgumentException("Microsoft 365 client configuration is missing");
+        }
+        lock (AuthSync)
+        {
+            if (AuthInProgress)
+            {
+                return new JsonObject
+                {
+                    ["started"] = true,
+                    ["inProgress"] = true,
+                    ["userCode"] = PendingUserCode,
+                    ["verificationUrl"] = PendingVerificationUrl,
+                    ["expiresAt"] = PendingExpiresAt?.ToString("o"),
+                };
+            }
+            AuthInProgress = true;
+            PendingUserCode = null;
+            PendingVerificationUrl = null;
+            PendingMessage = null;
+            PendingAuthError = null;
+            PendingExpiresAt = null;
+        }
+
+        var app = BuildMsalApp(settings);
+        var codeReady = new TaskCompletionSource<DeviceCodeResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                var result = await app.AcquireTokenWithDeviceCode(MailScopes, deviceCode =>
+                {
+                    lock (AuthSync)
+                    {
+                        PendingUserCode = deviceCode.UserCode;
+                        PendingVerificationUrl = deviceCode.VerificationUrl;
+                        PendingMessage = deviceCode.Message;
+                        PendingExpiresAt = deviceCode.ExpiresOn;
+                    }
+                    codeReady.TrySetResult(deviceCode);
+                    return Task.CompletedTask;
+                }).ExecuteAsync();
+                lock (AuthSync)
+                {
+                    SignedInAccount = result.Account.Username;
+                    PendingAuthError = null;
+                }
+            }
+            catch (Exception exception)
+            {
+                lock (AuthSync)
+                {
+                    PendingAuthError = AuthErrorText(exception);
+                }
+            }
+            finally
+            {
+                lock (AuthSync)
+                {
+                    AuthInProgress = false;
+                }
+            }
+        });
+
+        try
+        {
+            var code = await codeReady.Task.WaitAsync(TimeSpan.FromSeconds(12));
+            return new JsonObject
+            {
+                ["started"] = true,
+                ["inProgress"] = true,
+                ["userCode"] = code.UserCode,
+                ["verificationUrl"] = code.VerificationUrl,
+                ["expiresAt"] = code.ExpiresOn.ToString("o"),
+            };
+        }
+        catch (TimeoutException)
+        {
+            lock (AuthSync)
+            {
+                AuthInProgress = false;
+            }
+            throw new InvalidOperationException(
+                PendingAuthError ?? "Microsoft did not return a device code");
+        }
+    }
+
+    private static async Task<JsonNode> SignOutAsync()
+    {
+        var settings = LoadSettings();
+        if (!string.IsNullOrWhiteSpace(settings.ClientId) && !string.IsNullOrWhiteSpace(settings.Tenant))
+        {
+            try
+            {
+                var app = BuildMsalApp(settings);
+                foreach (var account in await app.GetAccountsAsync())
+                {
+                    await app.RemoveAsync(account);
+                }
+            }
+            catch (Exception)
+            {
+                // Clear local state even if the token cache cannot be reached.
+            }
+        }
+        lock (AuthSync)
+        {
+            SignedInAccount = null;
+            PendingUserCode = null;
+            PendingVerificationUrl = null;
+            PendingMessage = null;
+            PendingAuthError = null;
+            PendingExpiresAt = null;
+            AuthInProgress = false;
+        }
+        return new JsonObject { ["signedOut"] = true };
+    }
+
+    private static async Task<JsonNode> SyncNowAsync()
+    {
+        var settings = LoadSettings();
+        if (string.IsNullOrWhiteSpace(settings.ClientId) || string.IsNullOrWhiteSpace(settings.Tenant))
+        {
+            throw new ArgumentException("Microsoft 365 client configuration is missing");
+        }
+        var app = BuildMsalApp(settings);
+        var account = (await app.GetAccountsAsync()).FirstOrDefault()
+            ?? throw new InvalidOperationException("Sign in to Microsoft 365 first");
+        AuthenticationResult token;
+        try
+        {
+            token = await app.AcquireTokenSilent(MailScopes, account).ExecuteAsync();
+        }
+        catch (MsalUiRequiredException)
+        {
+            throw new InvalidOperationException("Sign-in has expired; sign in again");
+        }
+
+        using var client = new ImapClient();
+        await client.ConnectAsync("outlook.office365.com", 993, SecureSocketOptions.SslOnConnect);
+        await client.AuthenticateAsync(new SaslMechanismOAuth2(token.Account.Username, token.AccessToken));
+        var inbox = client.Inbox;
+        await inbox.OpenAsync(FolderAccess.ReadOnly);
+        var messages = new JsonArray();
+        if (inbox.Count > 0)
+        {
+            var start = Math.Max(0, inbox.Count - 10);
+            var summaries = await inbox.FetchAsync(
+                start,
+                inbox.Count - 1,
+                MessageSummaryItems.Envelope | MessageSummaryItems.UniqueId);
+            foreach (var summary in summaries)
+            {
+                messages.Add(new JsonObject
+                {
+                    ["uid"] = summary.UniqueId.ToString(),
+                    ["subject"] = summary.Envelope?.Subject ?? "",
+                    ["from"] = summary.Envelope?.From?.ToString() ?? "",
+                    ["date"] = summary.Envelope?.Date?.ToString("o"),
+                });
+            }
+        }
+        var total = inbox.Count;
+        await client.DisconnectAsync(true);
         return new JsonObject
         {
-            ["configured"] = configured,
-            ["authenticated"] = false,
-            ["account"] = null,
-            ["message"] = configured
-                ? "OAuth/IMAP is not implemented in this service build"
-                : "Microsoft 365 client configuration is missing",
+            ["mailbox"] = "Inbox",
+            ["total"] = total,
+            ["fetched"] = messages.Count,
+            ["messages"] = messages,
+            ["message"] = "Fetched envelope metadata only; message bodies were not read",
+        };
+    }
+
+    private static string AuthErrorText(Exception exception)
+    {
+        return exception switch
+        {
+            MsalUiRequiredException => "Microsoft sign-in requires interactive authentication",
+            MsalServiceException service => $"Microsoft sign-in error: {service.ErrorCode}",
+            MsalClientException client => $"Microsoft client configuration error: {client.ErrorCode}",
+            _ => "Microsoft sign-in failed",
         };
     }
 

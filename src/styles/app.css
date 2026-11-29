@@ -1371,6 +1371,80 @@
   font-size: 10px;
 }
 
+.mail-auth-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.mail-device-code {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  margin-top: 6px;
+  font-size: 10px;
+}
+
+.mail-device-code strong {
+  color: var(--primary);
+  font-size: 18px;
+  letter-spacing: 0.12em;
+}
+
+.mail-device-code a {
+  color: var(--primary);
+  font-weight: 600;
+}
+
+.mail-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 10px;
+  padding: 10px;
+  border-radius: var(--radius-md);
+  background: var(--surface-container-low);
+}
+
+.mail-preview__head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px;
+  margin-bottom: 4px;
+  font-size: 10px;
+  color: var(--on-surface-variant);
+}
+
+.mail-preview__head strong {
+  color: var(--on-surface);
+  font-size: 11px;
+}
+
+.mail-preview-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto;
+  gap: 8px;
+  padding: 5px 0;
+  border-top: 1px solid color-mix(in srgb, var(--outline-variant) 35%, transparent);
+  font-size: 10px;
+}
+
+.mail-preview-row strong,
+.mail-preview-row span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mail-preview-row small {
+  color: var(--on-surface-variant);
+  font-size: 9px;
+}
+
 .settings-subheading {
   margin-top: 16px;
   margin-bottom: 8px;

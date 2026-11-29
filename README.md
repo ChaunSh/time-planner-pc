@@ -47,9 +47,10 @@ Cross-platform academic calendar and productivity application for **Windows** an
 - Windows LAN pairing over HTTPS: one-time codes, certificate fingerprint confirmation, hashed
   bearer tokens, certificate pinning, manual peer address, mDNS discovery and incremental cursor
   sync.
-- Windows-only .NET 10 mail sidecar foundation: per-user Named Pipe IPC, lifecycle, health, public
-  client configuration, authentication status and retention settings. OAuth/IMAP fetching is not
-  implemented yet and the UI says so.
+- Windows-only .NET 10 mail sidecar: per-user Named Pipe IPC, lifecycle, health, MSAL device-code
+  authentication, IMAP Inbox envelope-metadata preview and retention settings. Token persistence,
+  full mail cache, AI and body/attachment handling are not implemented yet; successful tenant login
+  remains unverified.
 - SIS import preview and confirmation; imported courses/sessions are persisted to SQLite.
 - Canvas Calendar Feed (ICS) parsing with UTC/IANA time zones, all-day dates, UID dedupe and
   cancellation handling.

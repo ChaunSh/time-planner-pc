@@ -114,10 +114,10 @@ Rules:
 
 Microsoft 365 email is owned by `windows-mail-service`, a .NET 10 process started by Tauri. Tauri
 talks to it over a per-user Named Pipe (`PipeOptions.CurrentUserOnly`) with versioned JSON Lines.
-Email bodies, attachments and tokens are never passed through the webview. The current service build
-implements lifecycle, health, public client configuration, authentication status and retention
-settings; OAuth/MSAL and IMAP/Graph fetching are still to be implemented. See
-[MAIL_IPC.md](MAIL_IPC.md).
+Email bodies, attachments and tokens are never passed through the webview. The service implements
+lifecycle, health, public client configuration, MSAL device-code authentication, an IMAP envelope
+metadata fetch and retention settings. Token persistence, full mail cache, body/attachment handling,
+AI and real retention cleanup remain to be implemented. See [MAIL_IPC.md](MAIL_IPC.md).
 
 ## 4. Database v8
 

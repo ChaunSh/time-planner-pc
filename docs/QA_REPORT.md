@@ -146,6 +146,10 @@ Verification after the fix:
   and retention controls. The UI explicitly reports that OAuth/IMAP is not implemented.
 - Mail service configuration and retention were exercised without any mailbox data; no email, token
   or attachment was created or stored.
+- MSAL device-code and IMAP paths were exercised only on unauthenticated/error cases: missing
+  configuration, “Sign in first”, and invalid client configuration produced safe errors without
+  tokens. A real Microsoft 365 login/IMAP fetch was not executed because no tenant/client ID or
+  account was available; this remains unverified and is not claimed as working.
 - mDNS discovery was verified with a temporary advertised `_courseplanner._tcp.local.` service; the
   Tauri discovery command and Settings UI returned ID, name, address, port and fingerprint, and the
   “Use” action filled the pairing form.

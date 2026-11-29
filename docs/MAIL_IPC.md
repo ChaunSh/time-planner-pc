@@ -42,6 +42,9 @@ Failure:
 | `get_config` | Public client ID, tenant, redirect URI, retention settings |
 | `set_config` | Validate and persist the public client configuration |
 | `auth_status` | Configured/authenticated/account state |
+| `start_auth` | MSAL device-code sign-in; returns user code and verification URL |
+| `sign_out` | Remove cached accounts |
+| `sync_now` | IMAP envelope metadata for the ten most recent Inbox messages |
 | `get_retention` | Email days, raw AI days, automatic cleanup |
 | `set_retention` | Validate and persist retention (1–3650 days) |
 | `cleanup` | Cleanup entry point; currently reports no local email cache |
@@ -50,16 +53,30 @@ Failure:
 ## Storage
 
 - Settings: `%LOCALAPPDATA%\CoursePlannerMail\settings.json`
-- No OAuth tokens are stored yet.
-- No email database exists yet.
-- Logs never include email content.
+- OAuth tokens are held only in the service process memory by MSAL; they are lost when the service
+  stops, requiring a fresh device-code sign-in.
+- No email database or attachment cache exists yet.
+- Logs never include email content, tokens or full authentication messages.
 
 ## Current limitations
 
-This round implements the process boundary, lifecycle, health, configuration, authentication status
-and retention contract. **OAuth (MSAL), IMAP/Graph fetching, local email cache, attachments and
-background cleanup of real email rows are not implemented yet.** The UI explicitly says OAuth/IMAP is
-not implemented; it does not claim a connected mailbox.
+This round implements the process boundary, lifecycle, health, configuration, MSAL device-code
+authentication and an IMAP Inbox envelope-metadata fetch. **Token persistence, full email bodies,
+attachment download, local email cache, background sync, AI classification and real retention
+cleanup are not implemented yet.** The UI says when a mailbox is not signed in and never claims that
+a mailbox is connected without a real account.
+
+A real Microsoft 365 sign-in could not be executed in the build environment because no tenant/client
+ID or account credentials were provided. The unauthenticated/error paths were verified; successful
+Graph/IMAP delivery remains to be tested with a configured public client and account.
+
+## Security notes
+
+- Device-code login avoids collecting the Microsoft password in the app.
+- IMAP uses OAuth2 (`SaslMechanismOAuth2`) with the access token in service memory.
+- Only envelope metadata (subject/from/date/UID) is returned to the UI; bodies are not read.
+- Error responses expose Microsoft error codes but not tokens or credentials.
+- Token persistence must use DPAPI/Windows Credential Manager before background sync is enabled.
 
 ## Tauri bridge
 

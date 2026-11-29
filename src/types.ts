@@ -174,6 +174,23 @@ export interface MailAuthStatus {
   configured: boolean;
   authenticated: boolean;
   account?: string | null;
+  inProgress?: boolean;
+  userCode?: string | null;
+  verificationUrl?: string | null;
+  expiresAt?: string | null;
+  message: string;
+}
+
+export interface MailSyncResult {
+  mailbox: string;
+  total: number;
+  fetched: number;
+  messages: Array<{
+    uid: string;
+    subject: string;
+    from: string;
+    date?: string | null;
+  }>;
   message: string;
 }
 
