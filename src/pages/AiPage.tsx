@@ -3,7 +3,7 @@ import { Icon } from "../components/Icon";
 import { useAppInfo } from "../hooks/useAppInfo";
 import { usePreferences } from "../i18n";
 import { api, errorMessage } from "../services/tauri";
-import type { ActivitySuggestion, AiConfig, AiRun } from "../types";
+import type { ActivitySuggestion, AiConfig, AiRun, CachedMailSummary } from "../types";
 
 function formatRange(startAt: string, endAt: string, locale: string): string {
   const start = new Date(startAt);
@@ -36,6 +36,7 @@ export function AiPage({ onRefresh }: { onRefresh: () => Promise<void> | void })
   const [text, setText] = useState("");
   const [suggestions, setSuggestions] = useState<ActivitySuggestion[]>([]);
   const [runs, setRuns] = useState<AiRun[]>([]);
+  const [cachedMail, setCachedMail] = useState<CachedMailSummary[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -52,6 +53,10 @@ export function AiPage({ onRefresh }: { onRefresh: () => Promise<void> | void })
       setModel(nextConfig.model);
       setSuggestions(nextSuggestions);
       setRuns(nextRuns);
+      void api
+        .listCachedMail()
+        .then((value) => setCachedMail(value.emails))
+        .catch(() => setCachedMail([]));
     } catch (cause) {
       setError(errorMessage(cause));
     }
@@ -108,6 +113,14 @@ export function AiPage({ onRefresh }: { onRefresh: () => Promise<void> | void })
       if (result.suggestions.length === 0) {
         setText("");
       }
+    });
+
+  const analyzeEmail = (email: CachedMailSummary) =>
+    run(async () => {
+      const result = await api.analyzeCachedEmail(email.uid);
+      setSuggestions(await api.listActivitySuggestions());
+      setRuns(await api.listAiRuns(10));
+      setNotice(t("ai.analyzed", { count: result.suggestions.length }));
     });
 
   const accept = (suggestion: ActivitySuggestion) =>
@@ -186,6 +199,37 @@ export function AiPage({ onRefresh }: { onRefresh: () => Promise<void> | void })
           >
             {t("ai.saveConfig")}
           </button>
+        </div>
+      )}
+
+      <div className="ai-section-head">
+        <h3>{t("ai.cachedMail")}</h3>
+        <span className="status-badge">{cachedMail.length}</span>
+      </div>
+      {cachedMail.length === 0 ? (
+        <p className="rail-muted">{t("ai.noCachedMail")}</p>
+      ) : (
+        <div className="ai-mail-list">
+          {cachedMail.map((email) => (
+            <div key={email.uid} className="ai-mail-row">
+              <Icon name="mail" size={15} />
+              <div>
+                <strong>{email.subject || t("settings.mailNoSubject")}</strong>
+                <p>
+                  {email.from}
+                  {email.receivedAt ? ` · ${new Date(email.receivedAt).toLocaleString()}` : ""}
+                </p>
+              </div>
+              <button
+                className="btn btn--tonal btn--compact"
+                type="button"
+                onClick={() => void analyzeEmail(email)}
+                disabled={busy || !email.hasBody}
+              >
+                {email.hasBody ? t("ai.analyzeEmail") : t("ai.noBody")}
+              </button>
+            </div>
+          ))}
         </div>
       )}
 

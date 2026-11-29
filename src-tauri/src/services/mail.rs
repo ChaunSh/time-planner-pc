@@ -17,6 +17,8 @@ const ALLOWED_METHODS: &[&str] = &[
     "set_retention",
     "cleanup",
     "cache_stats",
+    "list_cached_emails",
+    "read_cached_email",
 ];
 
 #[derive(Default)]

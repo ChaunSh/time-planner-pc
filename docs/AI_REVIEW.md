@@ -5,7 +5,12 @@
 Windows-only. The AI feature extracts candidate calendar activities from text and requires explicit
 per-item approval before anything is written to the calendar. It is not an autonomous agent.
 
-Current input is pasted email/message text. Direct email-to-AI piping is not implemented yet.
+Current inputs:
+
+1. pasted email/message text;
+2. cached Windows mail body selected from the AI page. The body is retrieved from the .NET sidecar
+   by the Rust backend, sent to the configured AI provider, and never placed in the webview or LAN
+   sync bundle.
 
 ## Provider
 
@@ -83,4 +88,9 @@ sent to the configured provider for that request.
   - accepting one created a calendar event and set `eventId`;
   - rejecting the other created no event;
   - audit run recorded success and hashes.
+- Cached-email pipeline with a seeded SQLite body and the mock provider:
+  - `list_cached_mail` returned the cached message with `hasBody: true`;
+  - `analyze_cached_email` read the body through the mail service and produced two suggestions with
+    `sourceKind: email` and the email UID as `sourceRef`;
+  - accepting one created an event.
 - A real OpenAI/Microsoft-hosted provider was not called; no external API key was used.

@@ -47,8 +47,10 @@ Failure:
 | `sync_now` | IMAP envelope metadata for the ten most recent Inbox messages |
 | `get_retention` | Email days, raw AI days, automatic cleanup |
 | `set_retention` | Validate and persist retention (1–3650 days) |
-| `cleanup` | Delete cached envelope metadata older than the email retention window |
+| `cleanup` | Delete cached envelope metadata/body older than the email retention window |
 | `cache_stats` | Cached email count, last sync and last cleanup |
+| `list_cached_emails` | Cached envelope metadata for the AI review page |
+| `read_cached_email` | Body text for a cached UID (returned only to the Rust backend) |
 | `shutdown` | Graceful service stop |
 
 ## Storage
@@ -56,32 +58,33 @@ Failure:
 - Settings: `%LOCALAPPDATA%\CoursePlannerMail\settings.json`
 - MSAL token cache: `%LOCALAPPDATA%\CoursePlannerMail\msal.cache`, DPAPI-encrypted for the current
   Windows user. The cache survives service restarts; no token is sent to the webview.
-- Email cache: `%LOCALAPPDATA%\CoursePlannerMail\mail.db` (SQLite, WAL), currently envelope metadata
-  only (UID, folder, subject, sender, received time, cached time).
-- No email bodies or attachments are stored yet.
-- Cleanup deletes cached metadata older than the configured retention window and records
+- Email cache: `%LOCALAPPDATA%\CoursePlannerMail\mail.db` (SQLite, WAL), envelope metadata plus
+  plain-text body for the ten most recent Inbox messages fetched during `sync_now`. Bodies are capped
+  at 100,000 characters; HTML fallback is stored only if no text body exists.
+- `read_cached_email` returns a body only to the Rust backend, never directly to the webview.
+- Cleanup deletes cached metadata/body older than the configured retention window and records
   `last_cleanup_at`.
 - Logs never include email content, tokens or full authentication messages.
 
 ## Current limitations
 
 This round implements the process boundary, lifecycle, health, configuration, MSAL device-code
-authentication, DPAPI token persistence, IMAP Inbox envelope-metadata caching, cache statistics and
-retention cleanup for cached metadata. **Full email bodies, attachment download, body search,
-background sync, AI classification and raw-AI retention cleanup are not implemented yet.** The UI
-says when a mailbox is not signed in and never claims that a mailbox is connected without a real
-account.
+authentication, DPAPI token persistence, IMAP Inbox metadata/body-text caching, cache statistics,
+retention cleanup and cached-email AI analysis. **Attachments, HTML rendering, body search, background
+sync and raw-AI retention cleanup are not implemented yet.** The UI says when a mailbox is not signed
+in and never claims that a mailbox is connected without a real account.
 
 A real Microsoft 365 sign-in could not be executed in the build environment because no tenant/client
-ID or account credentials were provided. The unauthenticated/error paths and the cache/retention
-behavior were verified; successful tenant login and live IMAP delivery remain to be tested with a
-configured public client and account.
+ID or account credentials were provided. The unauthenticated/error paths, seeded-cache AI pipeline
+and cache/retention behavior were verified; live IMAP delivery remains to be tested with a configured
+public client and account.
 
 ## Security notes
 
 - Device-code login avoids collecting the Microsoft password in the app.
 - IMAP uses OAuth2 (`SaslMechanismOAuth2`) with the access token in service memory.
-- Only envelope metadata (subject/from/date/UID) is returned to the UI; bodies are not read.
+- Only cached body text is returned to the Rust AI layer for extraction; it is never sent to the
+  webview or LAN sync. The structured suggestions (not the body) reach the UI.
 - Error responses expose Microsoft error codes but not tokens or credentials.
 - Token persistence uses DPAPI `CurrentUser`; the cache is not readable by other Windows users.
 - Token persistence must remain service-only; it must never be exposed through IPC or the webview.

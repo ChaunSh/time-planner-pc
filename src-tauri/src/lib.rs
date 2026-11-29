@@ -69,6 +69,8 @@ pub fn run() {
             commands::stop_mail_service,
             commands::mail_service_status,
             commands::mail_service_call,
+            commands::list_cached_mail,
+            commands::analyze_cached_email,
             commands::get_ai_config,
             commands::set_ai_config,
             commands::analyze_text,

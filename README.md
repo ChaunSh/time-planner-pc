@@ -48,13 +48,12 @@ Cross-platform academic calendar and productivity application for **Windows** an
   bearer tokens, certificate pinning, manual peer address, mDNS discovery and incremental cursor
   sync.
 - Windows-only .NET 10 mail sidecar: per-user Named Pipe IPC, MSAL device-code authentication with
-  DPAPI token persistence, IMAP Inbox envelope-metadata SQLite cache, metadata retention cleanup and
-  cache statistics. Full bodies, attachments, background sync and AI are not implemented yet; a
-  successful tenant login remains unverified.
-- Windows-only AI activity review: OpenAI-compatible extraction, API key in Windows Credential
-  Manager, structured pending suggestions, explicit accept/reject, calendar event creation only after
-  approval, and hash-only audit runs. Direct email-to-AI piping and hosted-provider verification are
-  not done yet.
+  DPAPI token persistence, IMAP Inbox metadata + body-text SQLite cache, retention cleanup and cache
+  statistics. Attachments, background sync and real tenant login verification remain pending.
+- Windows-only AI activity review: OpenAI-compatible extraction from pasted text or cached email
+  bodies, API key in Windows Credential Manager, structured pending suggestions, explicit accept/reject,
+  calendar event creation only after approval, and hash-only audit runs. Hosted-provider verification
+  and raw-AI retention cleanup are still pending.
 - Windows desktop widget: transparent always-on-top next-class card, later-today items, Canvas due
   date, toggle from the top bar and persisted position.
 - Android AppWidget source: native `RemoteViews` card fed by a Rust-written JSON snapshot, compiled

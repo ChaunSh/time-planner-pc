@@ -257,6 +257,15 @@ export interface AiRun {
   createdAt: string;
 }
 
+export interface CachedMailSummary {
+  uid: string;
+  folder: string;
+  subject: string;
+  from: string;
+  receivedAt?: string | null;
+  hasBody: boolean;
+}
+
 export interface EntityCounts {
   semesters: number;
   courses: number;

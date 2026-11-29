@@ -184,6 +184,12 @@ internal static class Program
                         ["lastCleanupAt"] = Store.GetMeta("last_cleanup_at"),
                     };
                     break;
+                case "list_cached_emails":
+                    result = ListCachedEmails(parameters);
+                    break;
+                case "read_cached_email":
+                    result = ReadCachedEmail(parameters);
+                    break;
                 case "shutdown":
                     await WriteSuccessAsync(writer, id, new JsonObject { ["stopped"] = true });
                     return true;
@@ -236,6 +242,51 @@ internal static class Program
         settings.RedirectUri = redirectUri.Trim();
         SaveSettings(settings);
         return JsonSerializer.SerializeToNode(settings, JsonOptions)!;
+    }
+
+    private static JsonNode ListCachedEmails(JsonElement parameters)
+    {
+        var limit = Math.Clamp(ReadInt(parameters, "limit", 20), 1, 100);
+        var emails = new JsonArray();
+        foreach (var email in Store.ListCached(limit))
+        {
+            emails.Add(new JsonObject
+            {
+                ["uid"] = email.Uid,
+                ["folder"] = email.Folder,
+                ["subject"] = email.Subject,
+                ["from"] = email.Sender,
+                ["receivedAt"] = email.ReceivedAt,
+                ["hasBody"] = !string.IsNullOrWhiteSpace(email.BodyText),
+            });
+        }
+        return new JsonObject { ["emails"] = emails };
+    }
+
+    private static JsonNode ReadCachedEmail(JsonElement parameters)
+    {
+        var uid = ReadString(parameters, "uid", "");
+        if (string.IsNullOrWhiteSpace(uid))
+        {
+            throw new ArgumentException("Cached email UID is required");
+        }
+        var email = Store.GetCached(uid)
+            ?? throw new InvalidOperationException("Cached email was not found");
+        if (string.IsNullOrWhiteSpace(email.BodyText))
+        {
+            throw new InvalidOperationException("Cached email has no body text; sync again");
+        }
+        return new JsonObject
+        {
+            ["uid"] = email.Uid,
+            ["folder"] = email.Folder,
+            ["subject"] = email.Subject,
+            ["from"] = email.Sender,
+            ["receivedAt"] = email.ReceivedAt,
+            ["text"] = email.BodyText.Length > 100_000
+                ? email.BodyText[..100_000]
+                : email.BodyText,
+        };
     }
 
     private static JsonNode SetRetention(JsonElement parameters)
@@ -487,6 +538,20 @@ internal static class Program
                 var subject = summary.Envelope?.Subject ?? "";
                 var sender = summary.Envelope?.From?.ToString() ?? "";
                 var date = summary.Envelope?.Date?.ToString("o");
+                var body = "";
+                try
+                {
+                    var message = await inbox.GetMessageAsync(summary.UniqueId);
+                    body = message.TextBody ?? message.HtmlBody ?? "";
+                    if (body.Length > 100_000)
+                    {
+                        body = body[..100_000];
+                    }
+                }
+                catch (Exception)
+                {
+                    // A body fetch failure must not drop the cached envelope.
+                }
                 messages.Add(new JsonObject
                 {
                     ["uid"] = uid,
@@ -494,7 +559,7 @@ internal static class Program
                     ["from"] = sender,
                     ["date"] = date,
                 });
-                cached.Add(new CachedEmail(uid, "Inbox", subject, sender, date));
+                cached.Add(new CachedEmail(uid, "Inbox", subject, sender, date, body));
             }
         }
         var total = inbox.Count;

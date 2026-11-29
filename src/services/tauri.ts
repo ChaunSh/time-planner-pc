@@ -10,6 +10,7 @@ import type {
   AiConfig,
   AiRun,
   AnalyzeTextInput,
+  CachedMailSummary,
   CanvasImportSummary,
   CanvasParseResult,
   Course,
@@ -108,6 +109,10 @@ export const api = {
   rejectActivitySuggestion: (suggestionId: string) =>
     invoke<ActivitySuggestion>("reject_activity_suggestion", { suggestionId }),
   listAiRuns: (limit = 20) => invoke<AiRun[]>("list_ai_runs", { limit }),
+  listCachedMail: () =>
+    invoke<{ emails: CachedMailSummary[] }>("list_cached_mail"),
+  analyzeCachedEmail: (uid: string) =>
+    invoke<AiAnalysisResult>("analyze_cached_email", { uid }),
   showDesktopWidget: () => invoke<boolean>("show_desktop_widget"),
   hideDesktopWidget: () => invoke<boolean>("hide_desktop_widget"),
   toggleDesktopWidget: () => invoke<boolean>("toggle_desktop_widget"),

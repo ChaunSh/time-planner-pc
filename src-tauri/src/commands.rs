@@ -307,6 +307,47 @@ pub async fn mail_service_call(
 }
 
 #[tauri::command]
+pub async fn list_cached_mail(app: AppHandle) -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let runtime = app.state::<MailRuntime>();
+        crate::services::mail::call(
+            &runtime,
+            "list_cached_emails",
+            serde_json::json!({ "limit": 20 }),
+        )
+    })
+    .await
+    .map_err(|error| format!("Mail service task failed: {error}"))?
+}
+
+#[tauri::command]
+pub async fn analyze_cached_email(
+    app: AppHandle,
+    db: State<'_, Database>,
+    uid: String,
+) -> Result<AiAnalysisResult, String> {
+    let email = tauri::async_runtime::spawn_blocking({
+        let app = app.clone();
+        let uid = uid.clone();
+        move || {
+            let runtime = app.state::<MailRuntime>();
+            crate::services::mail::call(
+                &runtime,
+                "read_cached_email",
+                serde_json::json!({ "uid": uid }),
+            )
+        }
+    })
+    .await
+    .map_err(|error| format!("Mail service task failed: {error}"))??;
+    let text = email
+        .get("text")
+        .and_then(Value::as_str)
+        .ok_or_else(|| "Cached email has no body text".to_string())?;
+    crate::services::ai::analyze_email_text(&db, text, &uid).await
+}
+
+#[tauri::command]
 pub fn get_ai_config(db: State<'_, Database>) -> Result<AiConfig, String> {
     crate::services::ai::get_config(&db)
 }

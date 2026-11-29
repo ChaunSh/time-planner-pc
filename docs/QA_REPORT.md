@@ -171,6 +171,10 @@ Verification after the fix:
 - Android AppWidget source compiled through Kotlin/resource tasks and the Android Rust target passed
   `cargo check`; no APK was assembled, so launcher rendering, 30-minute refresh, resize and reboot
   behavior remain unverified.
+- Cached email → AI was verified with a seeded body row and the local OpenAI-compatible mock:
+  `list_cached_mail` exposed the cached message, `analyze_cached_email` read its body through the
+  named pipe, produced email-sourced suggestions, and accepting one created an event. The seeded
+  email, suggestions, runs and event were removed afterward.
 - mDNS discovery was verified with a temporary advertised `_courseplanner._tcp.local.` service; the
   Tauri discovery command and Settings UI returned ID, name, address, port and fingerprint, and the
   “Use” action filled the pairing form.

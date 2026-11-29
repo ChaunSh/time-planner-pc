@@ -91,8 +91,25 @@ pub async fn analyze_text(
     db: &Database,
     input: AnalyzeTextInput,
 ) -> Result<AiAnalysisResult, String> {
+    analyze_text_with_source(db, &input.text, input.source_ref.as_deref(), "text").await
+}
+
+pub async fn analyze_email_text(
+    db: &Database,
+    text: &str,
+    email_uid: &str,
+) -> Result<AiAnalysisResult, String> {
+    analyze_text_with_source(db, text, Some(email_uid), "email").await
+}
+
+async fn analyze_text_with_source(
+    db: &Database,
+    text: &str,
+    source_ref: Option<&str>,
+    source_kind: &str,
+) -> Result<AiAnalysisResult, String> {
     ensure_windows()?;
-    let text = input.text.trim();
+    let text = text.trim();
     if text.is_empty() || text.chars().count() > 20_000 {
         return Err("Analysis text must be between 1 and 20000 characters".to_string());
     }
@@ -130,7 +147,7 @@ pub async fn analyze_text(
                 .pointer("/choices/0/message/content")
                 .and_then(Value::as_str)
                 .ok_or_else(|| "AI provider response did not contain message content".to_string())?;
-            let suggestions = parse_suggestions(content, input.source_ref.as_deref())?;
+            let suggestions = parse_suggestions(content, source_ref, source_kind)?;
             let run = AiRun {
                 id: run_id.clone(),
                 provider: "openai-compatible".to_string(),
@@ -192,7 +209,11 @@ fn strip_code_fence(value: &str) -> &str {
         .trim()
 }
 
-fn parse_suggestions(content: &str, source_ref: Option<&str>) -> Result<Vec<ActivitySuggestion>, String> {
+fn parse_suggestions(
+    content: &str,
+    source_ref: Option<&str>,
+    source_kind: &str,
+) -> Result<Vec<ActivitySuggestion>, String> {
     let value: Value = serde_json::from_str(strip_code_fence(content))
         .map_err(|_| "AI response was not valid activity JSON".to_string())?;
     let activities = value
@@ -230,7 +251,7 @@ fn parse_suggestions(content: &str, source_ref: Option<&str>) -> Result<Vec<Acti
             .clamp(0.0, 1.0);
         suggestions.push(ActivitySuggestion {
             id: Uuid::new_v4().to_string(),
-            source_kind: "text".to_string(),
+            source_kind: source_kind.to_string(),
             source_ref: source_ref.map(str::to_string),
             title: title.chars().take(200).collect(),
             description: activity
@@ -289,7 +310,7 @@ mod tests {
     #[test]
     fn parses_and_validates_activity_json() {
         let content = r#"{"activities":[{"title":"Project meeting","description":"Discuss milestones","location":"Room 3","startAt":"2026-09-01T09:00:00+08:00","endAt":"2026-09-01T10:00:00+08:00","confidence":0.92}]}"#;
-        let suggestions = parse_suggestions(content, Some("test")).expect("parse");
+        let suggestions = parse_suggestions(content, Some("test"), "text").expect("parse");
         assert_eq!(suggestions.len(), 1);
         assert_eq!(suggestions[0].title, "Project meeting");
         assert_eq!(suggestions[0].status, "pending");
@@ -299,9 +320,9 @@ mod tests {
     #[test]
     fn accepts_fenced_json_and_rejects_invalid_ranges() {
         let fenced = "```json\n{\"activities\":[]}\n```";
-        assert!(parse_suggestions(fenced, None).expect("empty").is_empty());
+        assert!(parse_suggestions(fenced, None, "text").expect("empty").is_empty());
         let invalid = r#"{"activities":[{"title":"Bad","startAt":"2026-09-01T10:00:00+08:00","endAt":"2026-09-01T09:00:00+08:00"}]}"#;
-        assert!(parse_suggestions(invalid, None).is_err());
+        assert!(parse_suggestions(invalid, None, "text").is_err());
     }
 
     #[test]
