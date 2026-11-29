@@ -409,21 +409,17 @@ pub async fn pair_remote(app: &AppHandle, input: PairLanInput) -> Result<LanPeer
         .and_then(|value| value.as_str())
         .unwrap_or("Paired device")
         .to_string();
-    let fingerprint = info
-        .get("fingerprint")
-        .and_then(|value| value.as_str())
-        .unwrap_or_default()
-        .to_string();
-    if input.fingerprint.trim().is_empty()
-        || !fingerprint.eq_ignore_ascii_case(input.fingerprint.trim())
-    {
-        return Err("The pairing server certificate fingerprint does not match".to_string());
-    }
     let cert_pem = info
         .get("certPem")
         .and_then(|value| value.as_str())
         .ok_or_else(|| "LAN server did not provide a certificate".to_string())?
         .to_string();
+    let fingerprint = fingerprint(&cert_pem);
+    if input.fingerprint.trim().is_empty()
+        || !fingerprint.eq_ignore_ascii_case(input.fingerprint.trim())
+    {
+        return Err("The pairing server certificate fingerprint does not match".to_string());
+    }
     let local = app.state::<Database>().device_identity()?;
     if peer_id == local.id {
         return Err("Cannot pair a device with itself".to_string());

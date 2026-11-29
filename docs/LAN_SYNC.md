@@ -7,8 +7,9 @@
 - Self-signed device certificate generated with `rcgen`; private key stored in Windows Credential
   Manager.
 - Six-digit one-time pairing code, five-minute expiry, ten-attempt limit.
-- Pairing requires the client to paste the server certificate fingerprint; the fingerprint is checked
-  before the code is submitted, protecting first pairing from a certificate-swap MITM.
+- Pairing requires the client to paste the server certificate fingerprint; the client recomputes the
+  SHA-256 over the certificate PEM returned by `/info` and compares it with the pasted value before
+  submitting the code. It does not trust the server's advertised fingerprint string.
 - Pairing returns a random sync token; only its SHA-256 hash is stored in SQLite. The client stores
   the token in Windows Credential Manager.
 - Subsequent sync clients pin the server certificate and use `Authorization: Bearer <token>`.

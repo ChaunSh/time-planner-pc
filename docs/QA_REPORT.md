@@ -40,8 +40,8 @@ Rust tests cover:
 - Synchronization core: snapshot export/merge across two databases, idempotent same-timestamp merge,
   newer-local conflict preservation, event deletion tombstone and semester deletion tombstone.
 - LAN device identity stability and paired-peer/token-hash registry.
-- LAN pairing requires the matching certificate fingerprint; a wrong fingerprint is rejected before
-  the pairing code is submitted.
+- LAN pairing requires the matching certificate fingerprint; the client recomputes SHA-256 from the
+  certificate PEM and rejects both a wrong fingerprint and an advertised-fingerprint mismatch.
 - Manual course creation with multiple sessions, transactional update, delete, and time/weekday validation.
 - Invalid date range and duplicate semester rejection.
 - SIS single course / multiple courses / multiple sections.
