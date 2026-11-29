@@ -16,6 +16,7 @@ const ALLOWED_METHODS: &[&str] = &[
     "get_retention",
     "set_retention",
     "cleanup",
+    "cache_stats",
 ];
 
 #[derive(Default)]

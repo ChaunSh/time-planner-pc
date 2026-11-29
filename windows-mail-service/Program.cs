@@ -8,6 +8,8 @@ using MailKit.Security;
 using Microsoft.Identity.Client;
 using MimeKit;
 
+[assembly: System.Runtime.Versioning.SupportedOSPlatform("windows")]
+
 namespace CoursePlanner.MailService;
 
 internal sealed class MailSettings
@@ -33,6 +35,7 @@ internal static class Program
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "CoursePlannerMail");
     private static readonly string SettingsPath = Path.Combine(SettingsDirectory, "settings.json");
+    private static readonly EmailStore Store = new(Path.Combine(SettingsDirectory, "mail.db"));
     private static string PipeName = "courseplanner-mail-v1";
     private static readonly string[] MailScopes =
     {
@@ -60,6 +63,7 @@ internal static class Program
         }
 
         Directory.CreateDirectory(SettingsDirectory);
+        Store.Initialize();
         PipeName = pipeName;
         Console.Error.WriteLine($"Course Planner mail service v{ServiceVersion} listening on {pipeName}");
         while (true)
@@ -152,19 +156,32 @@ internal static class Program
                         ["emailRetentionDays"] = retention.EmailRetentionDays,
                         ["rawAiRetentionDays"] = retention.RawAiRetentionDays,
                         ["automaticCleanup"] = retention.AutomaticCleanup,
-                        ["lastCleanupAt"] = null,
+                        ["lastCleanupAt"] = Store.GetMeta("last_cleanup_at"),
                     };
                     break;
                 case "set_retention":
                     result = SetRetention(parameters);
                     break;
                 case "cleanup":
+                    var cleanupSettings = LoadSettings();
+                    var deletedEmails = Store.DeleteOlderThan(cleanupSettings.EmailRetentionDays);
+                    var cleanedAt = DateTimeOffset.UtcNow.ToString("o");
+                    Store.SetMeta("last_cleanup_at", cleanedAt);
                     result = new JsonObject
                     {
-                        ["deletedEmails"] = 0,
+                        ["deletedEmails"] = deletedEmails,
                         ["deletedAttachments"] = 0,
                         ["deletedRawAiRecords"] = 0,
-                        ["message"] = "No local email cache exists yet",
+                        ["cleanedAt"] = cleanedAt,
+                        ["remainingEmails"] = Store.Count(),
+                    };
+                    break;
+                case "cache_stats":
+                    result = new JsonObject
+                    {
+                        ["cachedEmails"] = Store.Count(),
+                        ["lastSyncAt"] = Store.GetMeta("last_sync_at"),
+                        ["lastCleanupAt"] = Store.GetMeta("last_cleanup_at"),
                     };
                     break;
                 case "shutdown":
@@ -245,11 +262,13 @@ internal static class Program
     private static IPublicClientApplication BuildMsalApp(MailSettings settings)
     {
         var authority = $"https://login.microsoftonline.com/{settings.Tenant.Trim()}";
-        return PublicClientApplicationBuilder
+        var app = PublicClientApplicationBuilder
             .Create(settings.ClientId.Trim())
             .WithAuthority(authority)
             .WithRedirectUri(settings.RedirectUri.Trim())
             .Build();
+        TokenCacheHelper.EnablePersistence(app.UserTokenCache);
+        return app;
     }
 
     private static async Task<JsonNode> AuthStatusAsync()
@@ -454,6 +473,7 @@ internal static class Program
         var inbox = client.Inbox;
         await inbox.OpenAsync(FolderAccess.ReadOnly);
         var messages = new JsonArray();
+        var cached = new List<CachedEmail>();
         if (inbox.Count > 0)
         {
             var start = Math.Max(0, inbox.Count - 10);
@@ -463,23 +483,33 @@ internal static class Program
                 MessageSummaryItems.Envelope | MessageSummaryItems.UniqueId);
             foreach (var summary in summaries)
             {
+                var uid = summary.UniqueId.ToString();
+                var subject = summary.Envelope?.Subject ?? "";
+                var sender = summary.Envelope?.From?.ToString() ?? "";
+                var date = summary.Envelope?.Date?.ToString("o");
                 messages.Add(new JsonObject
                 {
-                    ["uid"] = summary.UniqueId.ToString(),
-                    ["subject"] = summary.Envelope?.Subject ?? "",
-                    ["from"] = summary.Envelope?.From?.ToString() ?? "",
-                    ["date"] = summary.Envelope?.Date?.ToString("o"),
+                    ["uid"] = uid,
+                    ["subject"] = subject,
+                    ["from"] = sender,
+                    ["date"] = date,
                 });
+                cached.Add(new CachedEmail(uid, "Inbox", subject, sender, date));
             }
         }
         var total = inbox.Count;
         await client.DisconnectAsync(true);
+        var cachedTotal = Store.Upsert(cached);
+        var syncedAt = DateTimeOffset.UtcNow.ToString("o");
+        Store.SetMeta("last_sync_at", syncedAt);
         return new JsonObject
         {
             ["mailbox"] = "Inbox",
             ["total"] = total,
             ["fetched"] = messages.Count,
+            ["cached"] = cachedTotal,
             ["messages"] = messages,
+            ["syncedAt"] = syncedAt,
             ["message"] = "Fetched envelope metadata only; message bodies were not read",
         };
     }

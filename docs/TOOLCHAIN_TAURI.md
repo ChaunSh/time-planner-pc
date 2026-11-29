@@ -23,6 +23,7 @@
 | Hashing/network info | `sha2` 0.11, `hex` 0.4, `local-ip-address` 0.6 |
 | Windows mail service | .NET SDK 10.0.404 (sidecar project `windows-mail-service`) |
 | Mail auth / IMAP | `Microsoft.Identity.Client` 4.92, `MailKit` 5.0 |
+| Mail cache / token protection | `Microsoft.Data.Sqlite` 11.0, `System.Security.Cryptography.ProtectedData` 11.0 |
 | LAN discovery | `mdns-sd` 0.22 (`_courseplanner._tcp.local.`) |
 | Windows C++ | Visual Studio Build Tools 2022 17.14, Windows SDK 10.0.26100 |
 | Android SDK | API 36, build-tools 36.0.0 |

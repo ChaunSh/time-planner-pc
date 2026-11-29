@@ -150,6 +150,11 @@ Verification after the fix:
   configuration, “Sign in first”, and invalid client configuration produced safe errors without
   tokens. A real Microsoft 365 login/IMAP fetch was not executed because no tenant/client ID or
   account was available; this remains unverified and is not claimed as working.
+- SQLite mail metadata cache and retention were verified with seeded rows: one old and one recent
+  record; cleanup deleted exactly the old record and kept the recent one. Test rows and metadata were
+  removed afterward.
+- DPAPI token-cache persistence could not be exercised without a successful sign-in; the code path
+  compiles, but persistence across a real session is unverified.
 - mDNS discovery was verified with a temporary advertised `_courseplanner._tcp.local.` service; the
   Tauri discovery command and Settings UI returned ID, name, address, port and fingerprint, and the
   “Use” action filled the pairing form.

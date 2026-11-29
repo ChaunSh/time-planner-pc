@@ -5,6 +5,7 @@ import { usePreferences } from "../i18n";
 import { api, errorMessage } from "../services/tauri";
 import type {
   MailAuthStatus,
+  MailCacheStats,
   MailConfig,
   MailRetention,
   MailServiceStatus,
@@ -27,6 +28,7 @@ export function MailSettingsCard() {
   const [config, setConfig] = useState<MailConfig>(emptyConfig);
   const [auth, setAuth] = useState<MailAuthStatus | null>(null);
   const [retention, setRetention] = useState<MailRetention | null>(null);
+  const [cacheStats, setCacheStats] = useState<MailCacheStats | null>(null);
   const [syncResult, setSyncResult] = useState<MailSyncResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -40,9 +42,11 @@ export function MailSettingsCard() {
       const nextConfig = await api.mailServiceCall<MailConfig>("get_config");
       const nextAuth = await api.mailServiceCall<MailAuthStatus>("auth_status");
       const nextRetention = await api.mailServiceCall<MailRetention>("get_retention");
+      const nextCacheStats = await api.mailServiceCall<MailCacheStats>("cache_stats");
       setConfig(nextConfig);
       setAuth(nextAuth);
       setRetention(nextRetention);
+      setCacheStats(nextCacheStats);
     } catch (cause) {
       setError(errorMessage(cause));
     }
@@ -109,6 +113,7 @@ export function MailSettingsCard() {
   const cleanup = () =>
     run(async () => {
       await api.mailServiceCall("cleanup");
+      setCacheStats(await api.mailServiceCall<MailCacheStats>("cache_stats"));
       setNotice(t("settings.mailCleanupDone"));
     });
 
@@ -148,6 +153,7 @@ export function MailSettingsCard() {
     run(async () => {
       const result = await api.mailServiceCall<MailSyncResult>("sync_now");
       setSyncResult(result);
+      setCacheStats(await api.mailServiceCall<MailCacheStats>("cache_stats"));
       setNotice(t("settings.mailFetched", { count: result.fetched }));
     });
 
@@ -338,6 +344,15 @@ export function MailSettingsCard() {
               {t("settings.mailCleanup")}
             </button>
           </div>
+          <p className="rail-muted mail-cache-stats">
+            {t("settings.mailCacheStats", { count: cacheStats?.cachedEmails ?? 0 })}
+            {cacheStats?.lastSyncAt
+              ? ` · ${t("settings.mailCacheLastSync", { time: new Date(cacheStats.lastSyncAt).toLocaleString() })}`
+              : ""}
+            {cacheStats?.lastCleanupAt
+              ? ` · ${t("settings.mailCacheLastCleanup", { time: new Date(cacheStats.lastCleanupAt).toLocaleString() })}`
+              : ""}
+          </p>
         </>
       )}
 

@@ -201,6 +201,12 @@ export interface MailRetention {
   lastCleanupAt?: string | null;
 }
 
+export interface MailCacheStats {
+  cachedEmails: number;
+  lastSyncAt?: string | null;
+  lastCleanupAt?: string | null;
+}
+
 export interface EntityCounts {
   semesters: number;
   courses: number;
