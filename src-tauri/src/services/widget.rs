@@ -1,13 +1,17 @@
+#[cfg(desktop)]
 use tauri::{AppHandle, Manager, PhysicalPosition, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 
+#[cfg(desktop)]
 use crate::database::Database;
 
 const WIDGET_LABEL: &str = "widget";
 
+#[cfg(desktop)]
 fn parse_position(value: Option<String>) -> Option<i32> {
     value.and_then(|value| value.parse::<i32>().ok())
 }
 
+#[cfg(desktop)]
 pub fn show(app: &AppHandle) -> Result<bool, String> {
     if let Some(window) = app.get_webview_window(WIDGET_LABEL) {
         window
@@ -61,6 +65,7 @@ pub fn show(app: &AppHandle) -> Result<bool, String> {
     Ok(true)
 }
 
+#[cfg(desktop)]
 pub fn hide(app: &AppHandle) -> Result<bool, String> {
     if let Some(window) = app.get_webview_window(WIDGET_LABEL) {
         window
@@ -70,6 +75,7 @@ pub fn hide(app: &AppHandle) -> Result<bool, String> {
     Ok(false)
 }
 
+#[cfg(desktop)]
 pub fn toggle(app: &AppHandle) -> Result<bool, String> {
     if let Some(window) = app.get_webview_window(WIDGET_LABEL) {
         if window.is_visible().unwrap_or(false) {
@@ -80,12 +86,14 @@ pub fn toggle(app: &AppHandle) -> Result<bool, String> {
     show(app)
 }
 
+#[cfg(desktop)]
 pub fn is_visible(app: &AppHandle) -> bool {
     app.get_webview_window(WIDGET_LABEL)
         .and_then(|window| window.is_visible().ok())
         .unwrap_or(false)
 }
 
+#[cfg(desktop)]
 pub fn open_main(app: &AppHandle) -> Result<(), String> {
     if let Some(window) = app.get_webview_window("main") {
         window
@@ -95,5 +103,30 @@ pub fn open_main(app: &AppHandle) -> Result<(), String> {
             .set_focus()
             .map_err(|error| format!("Cannot focus main window: {error}"))?;
     }
+    Ok(())
+}
+
+#[cfg(mobile)]
+pub fn show(_app: &tauri::AppHandle) -> Result<bool, String> {
+    Err("The desktop widget is available on Windows only".to_string())
+}
+
+#[cfg(mobile)]
+pub fn hide(_app: &tauri::AppHandle) -> Result<bool, String> {
+    Ok(false)
+}
+
+#[cfg(mobile)]
+pub fn toggle(_app: &tauri::AppHandle) -> Result<bool, String> {
+    Err("The desktop widget is available on Windows only".to_string())
+}
+
+#[cfg(mobile)]
+pub fn is_visible(_app: &tauri::AppHandle) -> bool {
+    false
+}
+
+#[cfg(mobile)]
+pub fn open_main(_app: &tauri::AppHandle) -> Result<(), String> {
     Ok(())
 }

@@ -145,7 +145,7 @@ If a legacy Course Planner database is discovered later, the migration procedure
 | 9 | Canvas ICS import and deadline state | ICS parser, UID upsert, cancellation and submission preservation implemented; deadlines projected into all calendar views; Windows feed URL secure storage and automatic refresh implemented |
 | 10 | LAN pairing and incremental sync | Windows HTTPS pairing (fingerprint + code), hashed bearer tokens, certificate pinning, mDNS discovery, incremental cursor sync, LWW merge and tombstones implemented; Android transport, QR pairing and conflict-review UI pending |
 | 11 | Windows email sidecar, AI, retention | .NET sidecar with MSAL/DPAPI/IMAP metadata cache and metadata retention; AI activity extraction, review UI, hash-only audit, schema v9 implemented; full email bodies/attachments, background sync, AI email piping, raw-AI cleanup and real tenant login pending |
-| 12 | Windows widget and Android AppWidget | Windows transparent always-on-top widget, next/later-today events, Canvas due, toggle and position persistence implemented; Android AppWidget pending |
+| 12 | Windows widget and Android AppWidget | Windows always-on-top widget verified; Android AppWidget source/Kotlin resources compile with a JSON snapshot bridge, but no APK/device runtime verification yet |
 
 ## 7. Risks and controls
 

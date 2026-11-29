@@ -81,6 +81,7 @@ pub fn run() {
             commands::toggle_desktop_widget,
             commands::desktop_widget_visible,
             commands::open_main_window,
+            commands::write_android_widget_snapshot,
             commands::import_sis_courses,
             commands::list_events,
             commands::create_event,

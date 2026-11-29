@@ -89,6 +89,7 @@ or isolated in native modules. Android must not contain email or AI execution co
 | `show_desktop_widget` / `hide_desktop_widget` / `toggle_desktop_widget` | none | `bool` | Windows always-on-top widget window |
 | `desktop_widget_visible` | none | `bool` | Widget visibility |
 | `open_main_window` | none | none | Focus main window from widget |
+| `write_android_widget_snapshot` | snapshot | none | Android-only widget JSON bridge |
 | `parse_sis_text_command` | `text` | `SisParseResult` | Pure parser; never writes to SQLite |
 | `import_sis_courses` | `{ semesterId, courses }` | `ImportSummary` | Explicit user-confirmed import; duplicate codes skipped |
 | `list_events` | `semesterId?` | `CalendarEvent[]` | Calendar events for one semester or all |
@@ -209,6 +210,9 @@ Material 3 Expressive is implemented through semantic CSS variables in
 - A Windows-only second webview renders a transparent always-on-top desktop widget; it shares the
   React bundle and projects course occurrences through the same calendar logic. See
   [DESKTOP_WIDGET.md](DESKTOP_WIDGET.md).
+- Android uses a native `AppWidgetProvider` reading a JSON snapshot written by Rust while the app is
+  active; see [ANDROID_WIDGET.md](ANDROID_WIDGET.md). It is source/compile verified, not APK-verified
+  yet.
 
 ## 7. Next modules
 

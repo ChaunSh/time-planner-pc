@@ -18,10 +18,12 @@ Details: [MIGRATION_TO_TAURI.md](MIGRATION_TO_TAURI.md).
 | Check | Command | Result |
 |---|---|---|
 | TypeScript type check | `npm run build` (`tsc`) | Pass |
-| Vite production bundle | `npm run build` | Pass, 58 modules |
+| Vite production bundle | `npm run build` | Pass, 59 modules |
 | Rust compile | `cargo check` | Pass |
 | Rust tests | `cargo test` | 32 passed, 0 failed |
 | Windows mail service | `dotnet build -c Release` | Pass, 0 warnings |
+| Android Rust target | `cargo check --target aarch64-linux-android` | Pass, no APK |
+| Android widget Kotlin/resources | `:app:compileUniversalDebugKotlin` | Pass, no APK |
 | Android debug build | `tauri android build -d --apk --target aarch64` | Pass |
 | Android release build | `tauri android build --apk --target aarch64` | Pass |
 | Android signature verification | `apksigner verify --verbose` | v2 and v3 verified |
@@ -166,6 +168,9 @@ Verification after the fix:
   usable. Test events and semester were removed afterward.
 - The widget initially deadlocked when created from a synchronous command; switching the window
   commands to async fixed it and the second webview loaded correctly.
+- Android AppWidget source compiled through Kotlin/resource tasks and the Android Rust target passed
+  `cargo check`; no APK was assembled, so launcher rendering, 30-minute refresh, resize and reboot
+  behavior remain unverified.
 - mDNS discovery was verified with a temporary advertised `_courseplanner._tcp.local.` service; the
   Tauri discovery command and Settings UI returned ID, name, address, port and fingerprint, and the
   “Use” action filled the pairing form.

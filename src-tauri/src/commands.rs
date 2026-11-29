@@ -377,8 +377,31 @@ pub async fn desktop_widget_visible(app: AppHandle) -> bool {
 }
 
 #[tauri::command]
-pub async fn open_main_window(app: AppHandle) -> Result<(), String> {
+pub fn open_main_window(app: AppHandle) -> Result<(), String> {
     crate::services::widget::open_main(&app)
+}
+
+#[tauri::command]
+pub fn write_android_widget_snapshot(app: AppHandle, snapshot: Value) -> Result<(), String> {
+    #[cfg(target_os = "android")]
+    {
+        let directory = app
+            .path()
+            .app_data_dir()
+            .map_err(|error| format!("Cannot resolve app data directory: {error}"))?;
+        std::fs::create_dir_all(&directory)
+            .map_err(|error| format!("Cannot create app data directory: {error}"))?;
+        let serialized = serde_json::to_string(&snapshot)
+            .map_err(|error| format!("Cannot encode widget snapshot: {error}"))?;
+        std::fs::write(directory.join("widget.json"), serialized)
+            .map_err(|error| format!("Cannot write widget snapshot: {error}"))?;
+        Ok(())
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (app, snapshot);
+        Ok(())
+    }
 }
 
 #[tauri::command]

@@ -11,12 +11,15 @@ import { CoursesPage } from "./pages/CoursesPage";
 import { SemestersPage } from "./pages/SemestersPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { useDashboard } from "./hooks/useDashboard";
+import { useAppInfo } from "./hooks/useAppInfo";
 import { usePreferences } from "./i18n";
 import { api } from "./services/tauri";
+import { updateAndroidWidget } from "./widget/android";
 import type { CreateSemesterInput, PageId, Semester } from "./types";
 
 function App() {
-  const { t } = usePreferences();
+  const { t, language } = usePreferences();
+  const { info } = useAppInfo();
   const { dashboard, loading, error, refresh, createSemester } = useDashboard();
   const [page, setPage] = useState<PageId>("calendar");
   const [semesterDialogOpen, setSemesterDialogOpen] = useState(false);
@@ -44,6 +47,24 @@ function App() {
       unlisten?.();
     };
   }, [refresh]);
+
+  useEffect(() => {
+    if (info?.platform !== "android") return;
+    let active = true;
+    const locale = language === "zh" ? "zh-CN" : "en-US";
+    const update = () => {
+      void updateAndroidWidget(locale).catch(() => {
+        // The widget snapshot is best-effort; a missing active semester is valid.
+      });
+    };
+    update();
+    const timer = setInterval(update, 5 * 60 * 1000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+      void active;
+    };
+  }, [dashboard?.activeSemesterId, info?.platform, language]);
 
   const handleCreateSemester = async (input: CreateSemesterInput) => {
     await createSemester(input);

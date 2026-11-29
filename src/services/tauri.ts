@@ -113,6 +113,8 @@ export const api = {
   toggleDesktopWidget: () => invoke<boolean>("toggle_desktop_widget"),
   desktopWidgetVisible: () => invoke<boolean>("desktop_widget_visible"),
   openMainWindow: () => invoke<void>("open_main_window"),
+  writeAndroidWidgetSnapshot: (snapshot: Record<string, unknown>) =>
+    invoke<void>("write_android_widget_snapshot", { snapshot }),
   importSisCourses: (semesterId: string, courses: SisCourse[]) =>
     invoke<ImportSummary>("import_sis_courses", {
       input: { semesterId, courses },
