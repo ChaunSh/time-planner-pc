@@ -41,6 +41,9 @@ npm run tauri android build -- --apk
 
 - Tauri regenerates the Android Rust `jniLibs`; the old prebuilt `.so` must not be trusted for the
   final APK.
+- The current source was linked with
+  `cargo build --target aarch64-linux-android --release`, producing a 16,296,216-byte
+  `libcourse_planner_lib.so`; this is not an APK.
 - Android Kotlin/resources currently compile with
   `:app:compileUniversalDebugKotlin` (no APK).
 - Signing uses the local development keystore unless replaced with a production key.

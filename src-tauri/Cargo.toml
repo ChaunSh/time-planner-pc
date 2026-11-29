@@ -1,6 +1,6 @@
 [package]
 name = "course-planner"
-version = "0.1.0"
+version = "0.2.0"
 description = "Course Planner - academic calendar and productivity app"
 authors = ["Course Planner"]
 edition = "2024"

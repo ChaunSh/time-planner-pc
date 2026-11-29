@@ -149,8 +149,9 @@ docs/                 Architecture, migration plan, toolchain and QA docs
 - [Windows mail service IPC](docs/MAIL_IPC.md)
 - [AI activity review](docs/AI_REVIEW.md)
 - [Windows desktop widget](docs/DESKTOP_WIDGET.md)
-- Windows mail sidecar is published self-contained and resolved from bundled Tauri resources; see
-  [Build and packaging](docs/BUILDING.md). No installer/APK is generated before final completion.
+- [Build and packaging](docs/BUILDING.md) — self-contained mail sidecar resource; no installer/APK
+  before final completion.
+- [Implementation status](docs/STATUS.md)
 - [Android AppWidget](docs/ANDROID_WIDGET.md)
 - [QA report](docs/QA_REPORT.md)
 - [Historical Flutter toolchain note](docs/TOOLCHAIN.md) — superseded
