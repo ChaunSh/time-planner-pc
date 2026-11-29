@@ -25,6 +25,16 @@ pub struct CreateSemesterInput {
     pub end_date: String,
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateSemesterInput {
+    pub id: String,
+    pub name: String,
+    pub academic_year: String,
+    pub start_date: String,
+    pub end_date: String,
+}
+
 /// Lightweight calendar entry returned by the dashboard query. The full
 /// event model will grow in later migrations; keeping this shape stable now
 /// lets the calendar shell render real database data.

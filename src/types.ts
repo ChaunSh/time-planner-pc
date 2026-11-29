@@ -63,6 +63,10 @@ export interface CreateSemesterInput {
   endDate: string;
 }
 
+export interface UpdateSemesterInput extends CreateSemesterInput {
+  id: string;
+}
+
 export interface AppInfo {
   name: string;
   version: string;

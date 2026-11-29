@@ -2,12 +2,13 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Icon } from "./Icon";
 import { usePreferences } from "../i18n";
 import { errorMessage } from "../services/tauri";
-import type { CreateSemesterInput } from "../types";
+import type { CreateSemesterInput, Semester } from "../types";
 
 interface SemesterDialogProps {
   open: boolean;
+  semester?: Semester | null;
   onClose: () => void;
-  onCreate: (input: CreateSemesterInput) => Promise<unknown>;
+  onSave: (input: CreateSemesterInput) => Promise<unknown>;
 }
 
 function toIsoDate(date: Date): string {
@@ -17,7 +18,7 @@ function toIsoDate(date: Date): string {
   return `${year}-${month}-${day}`;
 }
 
-export function SemesterDialog({ open, onClose, onCreate }: SemesterDialogProps) {
+export function SemesterDialog({ open, semester, onClose, onSave }: SemesterDialogProps) {
   const { t } = usePreferences();
   const inputRef = useRef<HTMLInputElement>(null);
   const [name, setName] = useState("");
@@ -30,6 +31,23 @@ export function SemesterDialog({ open, onClose, onCreate }: SemesterDialogProps)
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    if (semester) {
+      setName(semester.name);
+      setAcademicYear(semester.academicYear);
+      setStartDate(semester.startDate);
+      setEndDate(semester.endDate);
+    } else {
+      setName("");
+      setAcademicYear("2026–27");
+      setStartDate(toIsoDate(new Date()));
+      const date = new Date();
+      date.setMonth(date.getMonth() + 4);
+      setEndDate(toIsoDate(date));
+    }
+  }, [open, semester]);
 
   useEffect(() => {
     if (!open) return;
@@ -52,7 +70,7 @@ export function SemesterDialog({ open, onClose, onCreate }: SemesterDialogProps)
     setBusy(true);
     setError(null);
     try {
-      await onCreate({ name, academicYear, startDate, endDate });
+      await onSave({ name, academicYear, startDate, endDate });
       setName("");
       onClose();
     } catch (cause) {
@@ -81,8 +99,10 @@ export function SemesterDialog({ open, onClose, onCreate }: SemesterDialogProps)
             <span className="dialog__icon">
               <Icon name="graduation" size={22} />
             </span>
-            <h2 id="semester-dialog-title">{t("semesters.dialogTitle")}</h2>
-            <p>{t("semesters.dialogHint")}</p>
+            <h2 id="semester-dialog-title">
+              {semester ? t("semesters.editDialogTitle") : t("semesters.dialogTitle")}
+            </h2>
+            <p>{semester ? t("semesters.editDialogHint") : t("semesters.dialogHint")}</p>
           </div>
           <button
             type="button"
@@ -149,7 +169,13 @@ export function SemesterDialog({ open, onClose, onCreate }: SemesterDialogProps)
               {t("common.cancel")}
             </button>
             <button className="btn btn--filled" type="submit" disabled={busy}>
-              {busy ? t("semesters.creating") : t("semesters.create")}
+              {busy
+                ? semester
+                  ? t("semesters.saving")
+                  : t("semesters.creating")
+                : semester
+                  ? t("semesters.saveChanges")
+                  : t("semesters.create")}
             </button>
           </footer>
         </form>

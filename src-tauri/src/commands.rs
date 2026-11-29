@@ -5,7 +5,7 @@ use crate::database::Database;
 use crate::models::{
     AppInfo, CalendarEvent, CanvasDeadline, CanvasFeedStatus, CanvasFeedSyncResult,
     CanvasImportSummary, Course, CreateEventInput, CreateSemesterInput, DashboardState,
-    ImportSummary, Semester,
+    ImportSummary, Semester, UpdateSemesterInput,
 };
 use crate::services::canvas::{parse_canvas_ics, CanvasParseResult};
 use crate::services::canvas_feed;
@@ -45,6 +45,36 @@ pub fn create_semester(
     input: CreateSemesterInput,
 ) -> Result<Semester, String> {
     db.create_semester(input)
+}
+
+#[tauri::command]
+pub fn update_semester(
+    db: State<'_, Database>,
+    input: UpdateSemesterInput,
+) -> Result<Semester, String> {
+    db.update_semester(input)
+}
+
+#[tauri::command]
+pub fn set_active_semester(
+    db: State<'_, Database>,
+    semester_id: Option<String>,
+) -> Result<(), String> {
+    db.set_active_semester(semester_id)
+}
+
+#[tauri::command]
+pub fn set_semester_archived(
+    db: State<'_, Database>,
+    semester_id: String,
+    archived: bool,
+) -> Result<(), String> {
+    db.set_semester_archived(&semester_id, archived)
+}
+
+#[tauri::command]
+pub fn delete_semester(db: State<'_, Database>, semester_id: String) -> Result<(), String> {
+    db.delete_semester(&semester_id)
 }
 
 /// Parse copied SIS text without writing anything to the database. The

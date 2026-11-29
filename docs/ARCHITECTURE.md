@@ -53,7 +53,11 @@ or isolated in native modules. Android must not contain email or AI execution co
 | `app_info` | none | `AppInfo` | Name, version, platform, schema version |
 | `get_dashboard` | none | `DashboardState` | Counts, semesters, upcoming events, active semester |
 | `list_semesters` | none | `Semester[]` | Ordered by start date |
-| `create_semester` | `CreateSemesterInput` | `Semester` | Validates name, dates, duplicates |
+| `create_semester` | `CreateSemesterInput` | `Semester` | Validates name, dates, duplicates; first semester becomes active |
+| `update_semester` | `UpdateSemesterInput` | `Semester` | Preserves archive state and creation timestamp |
+| `set_active_semester` | `semesterId?` | none | Rejects archived semesters; `null` clears active |
+| `set_semester_archived` | `{ semesterId, archived }` | none | Archiving the active semester clears the active pointer |
+| `delete_semester` | `semesterId` | none | Explicit confirmed delete; cascades courses/sessions, detaches events |
 | `list_courses` | `semesterId` | `Course[]` | Includes class sessions |
 | `parse_sis_text_command` | `text` | `SisParseResult` | Pure parser; never writes to SQLite |
 | `import_sis_courses` | `{ semesterId, courses }` | `ImportSummary` | Explicit user-confirmed import; duplicate codes skipped |

@@ -10,18 +10,21 @@ import { SemestersPage } from "./pages/SemestersPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { useDashboard } from "./hooks/useDashboard";
 import { usePreferences } from "./i18n";
-import type { CreateSemesterInput, PageId } from "./types";
+import { api } from "./services/tauri";
+import type { CreateSemesterInput, PageId, Semester } from "./types";
 
 function App() {
   const { t } = usePreferences();
   const { dashboard, loading, error, refresh, createSemester } = useDashboard();
   const [page, setPage] = useState<PageId>("calendar");
   const [semesterDialogOpen, setSemesterDialogOpen] = useState(false);
+  const [editingSemester, setEditingSemester] = useState<Semester | null>(null);
 
   const semester = useMemo(() => {
     if (!dashboard) return null;
     return (
       dashboard.semesters.find((item) => item.id === dashboard.activeSemesterId) ??
+      dashboard.semesters.find((item) => !item.isArchived) ??
       dashboard.semesters[0] ??
       null
     );
@@ -41,6 +44,35 @@ function App() {
 
   const handleCreateSemester = async (input: CreateSemesterInput) => {
     await createSemester(input);
+  };
+
+  const openSemesterDialog = (target: Semester | null = null) => {
+    setEditingSemester(target);
+    setSemesterDialogOpen(true);
+  };
+
+  const handleSemesterSave = async (input: CreateSemesterInput) => {
+    if (editingSemester) {
+      await api.updateSemester({ ...input, id: editingSemester.id });
+      await refresh();
+    } else {
+      await handleCreateSemester(input);
+    }
+  };
+
+  const activateSemester = async (target: Semester) => {
+    await api.setActiveSemester(target.id);
+    await refresh();
+  };
+
+  const archiveSemester = async (target: Semester, archived: boolean) => {
+    await api.setSemesterArchived(target.id, archived);
+    await refresh();
+  };
+
+  const deleteSemester = async (target: Semester) => {
+    await api.deleteSemester(target.id);
+    await refresh();
   };
 
   return (
@@ -72,7 +104,7 @@ function App() {
               loading={loading}
               error={error}
               onRetry={() => void refresh()}
-              onCreateSemester={() => setSemesterDialogOpen(true)}
+              onCreateSemester={() => openSemesterDialog()}
               onAddCourse={() => setPage("courses")}
               onOpenSemesters={() => setPage("semesters")}
             />
@@ -81,16 +113,20 @@ function App() {
             <CoursesPage
               dashboard={dashboard}
               onRefresh={refresh}
-              onCreateSemester={() => setSemesterDialogOpen(true)}
+              onCreateSemester={() => openSemesterDialog()}
             />
           )}
           {page === "canvas" && <CanvasPage onRefresh={refresh} />}
           {page === "semesters" && (
             <SemestersPage
               semesters={dashboard?.semesters ?? []}
-              activeSemesterId={dashboard?.activeSemesterId ?? semester?.id ?? null}
+              activeSemesterId={dashboard?.activeSemesterId ?? null}
               loading={loading}
-              onCreate={() => setSemesterDialogOpen(true)}
+              onCreate={() => openSemesterDialog()}
+              onEdit={(target) => openSemesterDialog(target)}
+              onActivate={activateSemester}
+              onArchive={archiveSemester}
+              onDelete={deleteSemester}
             />
           )}
           {page === "settings" && <SettingsPage />}
@@ -101,8 +137,12 @@ function App() {
 
       <SemesterDialog
         open={semesterDialogOpen}
-        onClose={() => setSemesterDialogOpen(false)}
-        onCreate={handleCreateSemester}
+        semester={editingSemester}
+        onClose={() => {
+          setSemesterDialogOpen(false);
+          setEditingSemester(null);
+        }}
+        onSave={handleSemesterSave}
       />
     </div>
   );

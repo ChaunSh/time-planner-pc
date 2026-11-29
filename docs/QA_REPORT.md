@@ -20,7 +20,7 @@ Details: [MIGRATION_TO_TAURI.md](MIGRATION_TO_TAURI.md).
 | TypeScript type check | `npm run build` (`tsc`) | Pass |
 | Vite production bundle | `npm run build` | Pass, 46 modules |
 | Rust compile | `cargo check` | Pass |
-| Rust tests | `cargo test` | 19 passed, 0 failed |
+| Rust tests | `cargo test` | 20 passed, 0 failed |
 | Android debug build | `tauri android build -d --apk --target aarch64` | Pass |
 | Android release build | `tauri android build --apk --target aarch64` | Pass |
 | Android signature verification | `apksigner verify --verbose` | v2 and v3 verified |
@@ -31,6 +31,7 @@ Rust tests cover:
 
 - Migration idempotency and all v2 tables.
 - Semester insert/list/dashboard counts.
+- Semester update, first-semester auto-activation, active switching, archive/unarchive and delete.
 - Invalid date range and duplicate semester rejection.
 - SIS single course / multiple courses / multiple sections.
 - Missing instructor, classroom and schedule warnings.
@@ -93,6 +94,9 @@ Verification after the fix:
   an HTTPS test URL was stored in Windows Credential Manager, status returned only its host,
   connection failure produced an actionable error, and the credential was removed.
 - The Canvas feed card rendered with a password-type URL field and automatic-refresh selector.
+- Semester lifecycle was exercised through the running Tauri app: create, automatic first
+  activation, edit, archive (active pointer cleared), reject activating an archived semester,
+  unarchive, set active and delete. The temporary test semester was removed.
 
 **Status: Windows build + interactive runtime = verified on this host.**
 

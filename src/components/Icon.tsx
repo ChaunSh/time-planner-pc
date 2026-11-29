@@ -19,6 +19,9 @@ export type IconName =
   | "shield"
   | "database"
   | "arrow-right"
+  | "edit"
+  | "archive"
+  | "trash"
   | "close";
 
 const paths: Record<IconName, ReactNode> = {
@@ -104,6 +107,25 @@ const paths: Record<IconName, ReactNode> = {
     </>
   ),
   "arrow-right": <path d="M5 12h14M13 6l6 6-6 6" />,
+  edit: (
+    <>
+      <path d="M4 20l4.5-1 10-10a2.1 2.1 0 0 0-3-3l-10 10z" />
+      <path d="M13.5 5.5l3 3" />
+    </>
+  ),
+  archive: (
+    <>
+      <rect x="3" y="4" width="18" height="4" rx="1" />
+      <path d="M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8" />
+      <path d="M10 12h4" />
+    </>
+  ),
+  trash: (
+    <>
+      <path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13" />
+      <path d="M10 11v5M14 11v5" />
+    </>
+  ),
   close: <path d="M6 6l12 12M18 6 6 18" />,
 };
 

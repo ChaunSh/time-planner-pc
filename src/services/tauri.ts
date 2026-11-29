@@ -15,6 +15,7 @@ import type {
   Semester,
   SisCourse,
   SisParseResult,
+  UpdateSemesterInput,
 } from "../types";
 
 export const api = {
@@ -22,6 +23,14 @@ export const api = {
   listSemesters: () => invoke<Semester[]>("list_semesters"),
   createSemester: (input: CreateSemesterInput) =>
     invoke<Semester>("create_semester", { input }),
+  updateSemester: (input: UpdateSemesterInput) =>
+    invoke<Semester>("update_semester", { input }),
+  setActiveSemester: (semesterId: string | null) =>
+    invoke<void>("set_active_semester", { semesterId }),
+  setSemesterArchived: (semesterId: string, archived: boolean) =>
+    invoke<void>("set_semester_archived", { semesterId, archived }),
+  deleteSemester: (semesterId: string) =>
+    invoke<void>("delete_semester", { semesterId }),
   getAppInfo: () => invoke<AppInfo>("app_info"),
   parseSisText: (text: string) =>
     invoke<SisParseResult>("parse_sis_text_command", { text }),

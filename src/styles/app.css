@@ -1168,6 +1168,29 @@
   font-size: 10px;
 }
 
+.semester-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 12px;
+}
+
+.semester-card__actions .btn {
+  min-height: 30px;
+  padding-inline: 8px;
+  font-size: 10px;
+}
+
+.semester-card__delete {
+  margin-left: auto;
+  color: var(--error);
+}
+
+.semester-card__delete:hover {
+  background: var(--error-container);
+  color: var(--on-error-container);
+}
+
 .feature-strip {
   display: grid;
   grid-template-columns: repeat(3, 1fr);

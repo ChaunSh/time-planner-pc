@@ -9,7 +9,7 @@ use uuid::Uuid;
 
 use crate::models::{
     CalendarEvent, CanvasDeadline, CanvasImportSummary, ClassSession, Course, CreateEventInput,
-    CreateSemesterInput, DashboardState, EntityCounts, ImportSummary, Semester,
+    CreateSemesterInput, DashboardState, EntityCounts, ImportSummary, Semester, UpdateSemesterInput,
 };
 use crate::services::canvas::parse_canvas_ics;
 use crate::services::sis::SisCourse;
@@ -366,31 +366,12 @@ impl Database {
     }
 
     pub fn create_semester(&self, input: CreateSemesterInput) -> Result<Semester, String> {
-        let name = input.name.trim().to_string();
-        let academic_year = input.academic_year.trim().to_string();
-        let start_date = input.start_date.trim().to_string();
-        let end_date = input.end_date.trim().to_string();
-
-        if name.is_empty() {
-            return Err("Semester name is required".to_string());
-        }
-        if name.chars().count() > 120 {
-            return Err("Semester name must be 120 characters or fewer".to_string());
-        }
-        if academic_year.is_empty() {
-            return Err("Academic year is required".to_string());
-        }
-        if academic_year.chars().count() > 20 {
-            return Err("Academic year must be 20 characters or fewer".to_string());
-        }
-
-        let start = NaiveDate::parse_from_str(&start_date, "%Y-%m-%d")
-            .map_err(|_| "Start date must use YYYY-MM-DD".to_string())?;
-        let end = NaiveDate::parse_from_str(&end_date, "%Y-%m-%d")
-            .map_err(|_| "End date must use YYYY-MM-DD".to_string())?;
-        if end < start {
-            return Err("End date cannot be earlier than start date".to_string());
-        }
+        let (name, academic_year, start_date, end_date) = validate_semester_fields(
+            &input.name,
+            &input.academic_year,
+            &input.start_date,
+            &input.end_date,
+        )?;
 
         let now = Utc::now().to_rfc3339();
         let semester = Semester {
@@ -430,7 +411,182 @@ impl Database {
             }
         })?;
 
+        let has_active = conn
+            .query_row(
+                "SELECT 1 FROM app_settings WHERE key = 'active_semester_id'",
+                [],
+                |_| Ok(()),
+            )
+            .optional()
+            .map_err(|error| format!("Cannot read active semester: {error}"))?
+            .is_some();
+        if !has_active {
+            conn.execute(
+                "INSERT INTO app_settings (key, value, updated_at)
+                 VALUES ('active_semester_id', ?1, ?2)
+                 ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
+                params![&semester.id, &semester.updated_at],
+            )
+            .map_err(|error| format!("Cannot set first active semester: {error}"))?;
+        }
+
         Ok(semester)
+    }
+
+    pub fn update_semester(&self, input: UpdateSemesterInput) -> Result<Semester, String> {
+        let (name, academic_year, start_date, end_date) = validate_semester_fields(
+            &input.name,
+            &input.academic_year,
+            &input.start_date,
+            &input.end_date,
+        )?;
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| "Local database lock is unavailable".to_string())?;
+
+        let existing = conn
+            .query_row(
+                "SELECT is_archived, created_at FROM semesters WHERE id = ?1",
+                params![input.id],
+                |row| Ok((row.get::<_, i64>(0)? != 0, row.get::<_, String>(1)?)),
+            )
+            .optional()
+            .map_err(|error| format!("Cannot read semester: {error}"))?
+            .ok_or_else(|| "Semester not found".to_string())?;
+
+        let updated_at = Utc::now().to_rfc3339();
+        conn.execute(
+            "UPDATE semesters
+             SET name = ?1, academic_year = ?2, start_date = ?3, end_date = ?4, updated_at = ?5
+             WHERE id = ?6",
+            params![
+                &name,
+                &academic_year,
+                &start_date,
+                &end_date,
+                &updated_at,
+                &input.id
+            ],
+        )
+        .map_err(|error| {
+            if error.to_string().contains("UNIQUE") {
+                "A semester with this name and academic year already exists".to_string()
+            } else {
+                format!("Cannot update semester: {error}")
+            }
+        })?;
+
+        Ok(Semester {
+            id: input.id,
+            name,
+            academic_year,
+            start_date,
+            end_date,
+            is_archived: existing.0,
+            created_at: existing.1,
+            updated_at,
+        })
+    }
+
+    pub fn set_semester_archived(
+        &self,
+        semester_id: &str,
+        archived: bool,
+    ) -> Result<(), String> {
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| "Local database lock is unavailable".to_string())?;
+        let changed = conn
+            .execute(
+                "UPDATE semesters SET is_archived = ?1, updated_at = ?2 WHERE id = ?3",
+                params![
+                    if archived { 1 } else { 0 },
+                    Utc::now().to_rfc3339(),
+                    semester_id
+                ],
+            )
+            .map_err(|error| format!("Cannot update semester archive state: {error}"))?;
+        if changed == 0 {
+            return Err("Semester not found".to_string());
+        }
+        if archived {
+            let active: Option<String> = conn
+                .query_row(
+                    "SELECT value FROM app_settings WHERE key = 'active_semester_id'",
+                    [],
+                    |row| row.get(0),
+                )
+                .optional()
+                .map_err(|error| format!("Cannot read active semester: {error}"))?;
+            if active.as_deref() == Some(semester_id) {
+                conn.execute("DELETE FROM app_settings WHERE key = 'active_semester_id'", [])
+                    .map_err(|error| format!("Cannot clear active semester: {error}"))?;
+            }
+        }
+        Ok(())
+    }
+
+    pub fn set_active_semester(&self, semester_id: Option<String>) -> Result<(), String> {
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| "Local database lock is unavailable".to_string())?;
+        let Some(semester_id) = semester_id.filter(|value| !value.trim().is_empty()) else {
+            conn.execute("DELETE FROM app_settings WHERE key = 'active_semester_id'", [])
+                .map_err(|error| format!("Cannot clear active semester: {error}"))?;
+            return Ok(());
+        };
+
+        let archived: Option<i64> = conn
+            .query_row(
+                "SELECT is_archived FROM semesters WHERE id = ?1",
+                params![semester_id],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(|error| format!("Cannot read semester: {error}"))?;
+        match archived {
+            None => return Err("Semester not found".to_string()),
+            Some(1) => return Err("An archived semester cannot be active".to_string()),
+            Some(_) => {}
+        }
+
+        conn.execute(
+            "INSERT INTO app_settings (key, value, updated_at) VALUES ('active_semester_id', ?1, ?2)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
+            params![semester_id, Utc::now().to_rfc3339()],
+        )
+        .map_err(|error| format!("Cannot set active semester: {error}"))?;
+        Ok(())
+    }
+
+    pub fn delete_semester(&self, semester_id: &str) -> Result<(), String> {
+        let mut conn = self
+            .conn
+            .lock()
+            .map_err(|_| "Local database lock is unavailable".to_string())?;
+        let transaction = conn
+            .transaction()
+            .map_err(|error| format!("Cannot start semester deletion: {error}"))?;
+        let deleted = transaction
+            .execute("DELETE FROM semesters WHERE id = ?1", params![semester_id])
+            .map_err(|error| format!("Cannot delete semester: {error}"))?;
+        if deleted == 0 {
+            return Err("Semester not found".to_string());
+        }
+        transaction
+            .execute(
+                "DELETE FROM app_settings
+                 WHERE key = 'active_semester_id' AND value = ?1",
+                params![semester_id],
+            )
+            .map_err(|error| format!("Cannot clear active semester: {error}"))?;
+        transaction
+            .commit()
+            .map_err(|error| format!("Cannot commit semester deletion: {error}"))?;
+        Ok(())
     }
 
     pub fn list_events(&self, semester_id: Option<&str>) -> Result<Vec<CalendarEvent>, String> {
@@ -815,6 +971,41 @@ fn current_schema_version(conn: &Connection) -> Result<i64, String> {
     .map_err(|error| format!("Cannot read schema version: {error}"))
 }
 
+fn validate_semester_fields(
+    name: &str,
+    academic_year: &str,
+    start_date: &str,
+    end_date: &str,
+) -> Result<(String, String, String, String), String> {
+    let name = name.trim().to_string();
+    let academic_year = academic_year.trim().to_string();
+    let start_date = start_date.trim().to_string();
+    let end_date = end_date.trim().to_string();
+
+    if name.is_empty() {
+        return Err("Semester name is required".to_string());
+    }
+    if name.chars().count() > 120 {
+        return Err("Semester name must be 120 characters or fewer".to_string());
+    }
+    if academic_year.is_empty() {
+        return Err("Academic year is required".to_string());
+    }
+    if academic_year.chars().count() > 20 {
+        return Err("Academic year must be 20 characters or fewer".to_string());
+    }
+
+    let start = NaiveDate::parse_from_str(&start_date, "%Y-%m-%d")
+        .map_err(|_| "Start date must use YYYY-MM-DD".to_string())?;
+    let end = NaiveDate::parse_from_str(&end_date, "%Y-%m-%d")
+        .map_err(|_| "End date must use YYYY-MM-DD".to_string())?;
+    if end < start {
+        return Err("End date cannot be earlier than start date".to_string());
+    }
+
+    Ok((name, academic_year, start_date, end_date))
+}
+
 fn read_semesters(conn: &Connection) -> Result<Vec<Semester>, String> {
     let mut statement = conn
         .prepare(
@@ -1039,6 +1230,75 @@ mod tests {
         assert_eq!(dashboard.counts.semesters, 1);
         assert_eq!(dashboard.counts.courses, 0);
         assert_eq!(dashboard.semesters.len(), 1);
+        assert_eq!(dashboard.active_semester_id, Some(created.id));
+    }
+
+    #[test]
+    fn semester_update_archive_switch_and_delete() {
+        let database = test_database();
+        let first = database
+            .create_semester(CreateSemesterInput {
+                name: "Fall 2026".to_string(),
+                academic_year: "2026-27".to_string(),
+                start_date: "2026-09-01".to_string(),
+                end_date: "2026-12-20".to_string(),
+            })
+            .expect("create first semester");
+        let second = database
+            .create_semester(CreateSemesterInput {
+                name: "Spring 2027".to_string(),
+                academic_year: "2026-27".to_string(),
+                start_date: "2027-01-15".to_string(),
+                end_date: "2027-05-20".to_string(),
+            })
+            .expect("create second semester");
+
+        database
+            .set_active_semester(Some(first.id.clone()))
+            .expect("set active semester");
+        assert_eq!(
+            database.dashboard().expect("dashboard").active_semester_id,
+            Some(first.id.clone())
+        );
+
+        let updated = database
+            .update_semester(UpdateSemesterInput {
+                id: first.id.clone(),
+                name: "Fall 2026 (updated)".to_string(),
+                academic_year: "2026-27".to_string(),
+                start_date: "2026-09-02".to_string(),
+                end_date: "2026-12-19".to_string(),
+            })
+            .expect("update semester");
+        assert_eq!(updated.name, "Fall 2026 (updated)");
+        assert_eq!(updated.start_date, "2026-09-02");
+
+        database
+            .set_semester_archived(&first.id, true)
+            .expect("archive semester");
+        assert!(database
+            .list_semesters()
+            .expect("list")
+            .iter()
+            .find(|semester| semester.id == first.id)
+            .expect("archived semester")
+            .is_archived);
+        assert!(database
+            .set_active_semester(Some(first.id.clone()))
+            .is_err());
+        assert_eq!(database.dashboard().expect("dashboard").active_semester_id, None);
+
+        database
+            .set_semester_archived(&first.id, false)
+            .expect("unarchive semester");
+        database
+            .set_active_semester(Some(second.id.clone()))
+            .expect("switch active semester");
+        database
+            .delete_semester(&second.id)
+            .expect("delete second semester");
+        assert_eq!(database.list_semesters().expect("list").len(), 1);
+        assert_eq!(database.dashboard().expect("dashboard").active_semester_id, None);
     }
 
     #[test]
