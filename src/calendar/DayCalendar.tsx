@@ -99,10 +99,10 @@ export function DayCalendar({ day, events, onAddEvent, onToggleComplete, onSelec
           {timed.map(({ event, top, height }) => (
             <article
               key={event.id}
-              className={`calendar-event calendar-event--${event.eventType}${event.completed ? " is-completed" : ""}${event.source !== "course" ? " is-clickable" : ""}`}
+              className={`calendar-event calendar-event--${event.eventType}${event.completed ? " is-completed" : ""}${event.source !== "course" && event.source !== "academic" ? " is-clickable" : ""}`}
               style={{ top, height }}
-              role={event.source !== "course" ? "button" : undefined}
-              tabIndex={event.source !== "course" ? 0 : undefined}
+              role={event.source !== "course" && event.source !== "academic" ? "button" : undefined}
+              tabIndex={event.source !== "course" && event.source !== "academic" ? 0 : undefined}
               onClick={() => onSelectEvent(event)}
               onKeyDown={(keyboardEvent) => {
                 if (keyboardEvent.key === "Enter" || keyboardEvent.key === " ") {
@@ -120,7 +120,7 @@ export function DayCalendar({ day, events, onAddEvent, onToggleComplete, onSelec
                 }}
                 aria-label={t("calendar.toggleComplete")}
                 aria-pressed={event.completed}
-                style={event.source === "course" ? { visibility: "hidden" } : undefined}
+                style={event.source === "course" || event.source === "academic" ? { visibility: "hidden" } : undefined}
               >
                 {event.completed && <Icon name="check" size={11} />}
               </button>

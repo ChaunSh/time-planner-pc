@@ -10,8 +10,9 @@ use uuid::Uuid;
 use crate::models::{
     CalendarEvent, CanvasDeadline, CanvasImportSummary, ClassSession, Course, CourseSessionInput,
     CourseWriteInput, CreateCourseInput, CreateEventInput, CreateScheduleExceptionInput,
-    CreateSemesterInput, DashboardState, EntityCounts, ImportSummary, ScheduleException, Semester,
-    UpdateCourseInput, UpdateEventInput, UpdateSemesterInput,
+    CreateSemesterDateInput, CreateSemesterInput, DashboardState, EntityCounts, ImportSummary,
+    ScheduleException, Semester, SemesterDate, UpdateCourseInput, UpdateEventInput,
+    UpdateSemesterInput,
 };
 use crate::services::canvas::parse_canvas_ics;
 use crate::services::sis::SisCourse;
@@ -127,6 +128,21 @@ CREATE TABLE schedule_exceptions (
 );
 CREATE INDEX idx_schedule_exceptions_session ON schedule_exceptions(class_session_id);
 CREATE INDEX idx_schedule_exceptions_original ON schedule_exceptions(original_date);
+"#, r#"
+CREATE TABLE semester_dates (
+    id TEXT PRIMARY KEY NOT NULL,
+    semester_id TEXT NOT NULL REFERENCES semesters(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL
+        CHECK (kind IN ('holiday', 'special_teaching', 'exam', 'academic')),
+    start_date TEXT NOT NULL,
+    end_date TEXT NOT NULL,
+    title TEXT NOT NULL,
+    notes TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE INDEX idx_semester_dates_semester ON semester_dates(semester_id);
+CREATE INDEX idx_semester_dates_start ON semester_dates(start_date);
 "#];
 
 pub struct Database {
@@ -497,6 +513,132 @@ impl Database {
             .map_err(|error| format!("Cannot delete schedule exception: {error}"))?;
         if deleted == 0 {
             return Err("Schedule exception not found".to_string());
+        }
+        Ok(())
+    }
+
+    pub fn list_semester_dates(&self, semester_id: &str) -> Result<Vec<SemesterDate>, String> {
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| "Local database lock is unavailable".to_string())?;
+        let mut statement = conn
+            .prepare(
+                "SELECT id, semester_id, kind, start_date, end_date, title, notes, created_at, updated_at
+                 FROM semester_dates
+                 WHERE semester_id = ?1
+                 ORDER BY start_date ASC, created_at ASC",
+            )
+            .map_err(|error| format!("Cannot prepare semester dates: {error}"))?;
+        statement
+            .query_map(params![semester_id], |row| {
+                Ok(SemesterDate {
+                    id: row.get(0)?,
+                    semester_id: row.get(1)?,
+                    kind: row.get(2)?,
+                    start_date: row.get(3)?,
+                    end_date: row.get(4)?,
+                    title: row.get(5)?,
+                    notes: row.get(6)?,
+                    created_at: row.get(7)?,
+                    updated_at: row.get(8)?,
+                })
+            })
+            .map_err(|error| format!("Cannot read semester dates: {error}"))?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|error| format!("Cannot decode semester dates: {error}"))
+    }
+
+    pub fn create_semester_date(
+        &self,
+        input: CreateSemesterDateInput,
+    ) -> Result<SemesterDate, String> {
+        let kind = match input.kind.as_str() {
+            "holiday" | "special_teaching" | "exam" | "academic" => input.kind.clone(),
+            _ => return Err("Unsupported academic date type".to_string()),
+        };
+        let start = NaiveDate::parse_from_str(input.start_date.trim(), "%Y-%m-%d")
+            .map_err(|_| "Start date must use YYYY-MM-DD".to_string())?;
+        let end = NaiveDate::parse_from_str(input.end_date.trim(), "%Y-%m-%d")
+            .map_err(|_| "End date must use YYYY-MM-DD".to_string())?;
+        if end < start {
+            return Err("End date cannot be earlier than start date".to_string());
+        }
+        let title = input.title.trim().to_string();
+        if title.is_empty() {
+            return Err("Academic date title is required".to_string());
+        }
+        if title.chars().count() > 120 {
+            return Err("Academic date title must be 120 characters or fewer".to_string());
+        }
+        let notes = input
+            .notes
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(str::to_string);
+        if notes.as_ref().is_some_and(|value| value.chars().count() > 1000) {
+            return Err("Academic date note must be 1000 characters or fewer".to_string());
+        }
+
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| "Local database lock is unavailable".to_string())?;
+        let exists: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM semesters WHERE id = ?1",
+                params![input.semester_id],
+                |row| row.get(0),
+            )
+            .map_err(|error| format!("Cannot verify semester: {error}"))?;
+        if exists == 0 {
+            return Err("The selected semester does not exist.".to_string());
+        }
+
+        let id = Uuid::new_v4().to_string();
+        let now = Utc::now().to_rfc3339();
+        conn.execute(
+            "INSERT INTO semester_dates
+                (id, semester_id, kind, start_date, end_date, title, notes, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+            params![
+                &id,
+                &input.semester_id,
+                &kind,
+                &start.format("%Y-%m-%d").to_string(),
+                &end.format("%Y-%m-%d").to_string(),
+                &title,
+                notes.as_deref(),
+                &now,
+                &now
+            ],
+        )
+        .map_err(|error| format!("Cannot create academic date: {error}"))?;
+
+        Ok(SemesterDate {
+            id,
+            semester_id: input.semester_id,
+            kind,
+            start_date: start.format("%Y-%m-%d").to_string(),
+            end_date: end.format("%Y-%m-%d").to_string(),
+            title,
+            notes,
+            created_at: now.clone(),
+            updated_at: now,
+        })
+    }
+
+    pub fn delete_semester_date(&self, date_id: &str) -> Result<(), String> {
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| "Local database lock is unavailable".to_string())?;
+        let deleted = conn
+            .execute("DELETE FROM semester_dates WHERE id = ?1", params![date_id])
+            .map_err(|error| format!("Cannot delete academic date: {error}"))?;
+        if deleted == 0 {
+            return Err("Academic date not found".to_string());
         }
         Ok(())
     }
@@ -1908,7 +2050,7 @@ mod tests {
         migrate(&mut conn).expect("second migration");
 
         let version = current_schema_version(&conn).expect("read schema version");
-        assert_eq!(version, 4);
+        assert_eq!(version, 5);
 
         for table in [
             "semesters",
@@ -1918,6 +2060,7 @@ mod tests {
             "canvas_deadlines",
             "app_settings",
             "schedule_exceptions",
+            "semester_dates",
         ] {
             let exists: i64 = conn
                 .query_row(
@@ -1949,7 +2092,7 @@ mod tests {
         assert!(!semesters[0].is_archived);
 
         let dashboard = database.dashboard().expect("read dashboard");
-        assert_eq!(dashboard.schema_version, 4);
+        assert_eq!(dashboard.schema_version, 5);
         assert_eq!(dashboard.counts.semesters, 1);
         assert_eq!(dashboard.counts.courses, 0);
         assert_eq!(dashboard.semesters.len(), 1);
@@ -2296,6 +2439,69 @@ mod tests {
             note: None,
         });
         assert!(invalid.is_err());
+    }
+
+    #[test]
+    fn semester_dates_are_created_listed_and_deleted() {
+        let database = test_database();
+        let semester = database
+            .create_semester(CreateSemesterInput {
+                name: "Fall 2026".to_string(),
+                academic_year: "2026-27".to_string(),
+                start_date: "2026-09-01".to_string(),
+                end_date: "2026-12-20".to_string(),
+            })
+            .expect("create semester");
+        let holiday = database
+            .create_semester_date(CreateSemesterDateInput {
+                semester_id: semester.id.clone(),
+                kind: "holiday".to_string(),
+                start_date: "2026-10-01".to_string(),
+                end_date: "2026-10-03".to_string(),
+                title: "National Day".to_string(),
+                notes: Some("Campus closed".to_string()),
+            })
+            .expect("create holiday");
+        assert_eq!(holiday.kind, "holiday");
+        assert_eq!(holiday.end_date, "2026-10-03");
+
+        let exam = database
+            .create_semester_date(CreateSemesterDateInput {
+                semester_id: semester.id.clone(),
+                kind: "exam".to_string(),
+                start_date: "2026-12-14".to_string(),
+                end_date: "2026-12-18".to_string(),
+                title: "Final examinations".to_string(),
+                notes: None,
+            })
+            .expect("create exam period");
+        assert_eq!(exam.kind, "exam");
+
+        let dates = database
+            .list_semester_dates(&semester.id)
+            .expect("list academic dates");
+        assert_eq!(dates.len(), 2);
+
+        let invalid = database.create_semester_date(CreateSemesterDateInput {
+            semester_id: semester.id.clone(),
+            kind: "holiday".to_string(),
+            start_date: "2026-10-05".to_string(),
+            end_date: "2026-10-01".to_string(),
+            title: "Bad range".to_string(),
+            notes: None,
+        });
+        assert!(invalid.is_err());
+
+        database
+            .delete_semester_date(&holiday.id)
+            .expect("delete holiday");
+        assert_eq!(
+            database
+                .list_semester_dates(&semester.id)
+                .expect("list")
+                .len(),
+            1
+        );
     }
 
     #[test]

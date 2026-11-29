@@ -11,11 +11,13 @@ import type {
   CreateCourseInput,
   CreateEventInput,
   CreateScheduleExceptionInput,
+  CreateSemesterDateInput,
   CreateSemesterInput,
   DashboardState,
   ImportSummary,
   ScheduleException,
   Semester,
+  SemesterDate,
   SisCourse,
   SisParseResult,
   UpdateCourseInput,
@@ -55,6 +57,12 @@ export const api = {
     invoke<ScheduleException>("create_schedule_exception", { input }),
   deleteScheduleException: (exceptionId: string) =>
     invoke<void>("delete_schedule_exception", { exceptionId }),
+  listSemesterDates: (semesterId: string) =>
+    invoke<SemesterDate[]>("list_semester_dates", { semesterId }),
+  createSemesterDate: (input: CreateSemesterDateInput) =>
+    invoke<SemesterDate>("create_semester_date", { input }),
+  deleteSemesterDate: (dateId: string) =>
+    invoke<void>("delete_semester_date", { dateId }),
   importSisCourses: (semesterId: string, courses: SisCourse[]) =>
     invoke<ImportSummary>("import_sis_courses", {
       input: { semesterId, courses },

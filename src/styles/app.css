@@ -600,6 +600,16 @@
   white-space: nowrap;
 }
 
+.all-day-chip--holiday {
+  background: var(--error-container);
+  color: var(--on-error-container);
+}
+
+.all-day-chip--special {
+  background: var(--tertiary-container);
+  color: var(--on-tertiary-container);
+}
+
 .week-calendar__body {
   position: relative;
   display: grid;
@@ -678,6 +688,18 @@
   border-left-color: var(--secondary);
   background: var(--secondary-container);
   color: var(--on-secondary-container);
+}
+
+.calendar-event--holiday {
+  border-left-color: var(--error);
+  background: var(--error-container);
+  color: var(--on-error-container);
+}
+
+.calendar-event--special {
+  border-left-color: var(--tertiary);
+  background: var(--tertiary-container);
+  color: var(--on-tertiary-container);
 }
 
 .calendar-event.is-completed strong {
@@ -947,6 +969,14 @@
 }
 
 .event-dot--deadline {
+  background: var(--tertiary);
+}
+
+.event-dot--holiday {
+  background: var(--error);
+}
+
+.event-dot--special {
   background: var(--tertiary);
 }
 
@@ -2856,6 +2886,16 @@
 .event-type-pill--exam {
   background: var(--error-container);
   color: var(--on-error-container);
+}
+
+.event-type-pill--holiday {
+  background: var(--error-container);
+  color: var(--on-error-container);
+}
+
+.event-type-pill--special {
+  background: var(--tertiary-container);
+  color: var(--on-tertiary-container);
 }
 
 .agenda-delete {

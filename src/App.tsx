@@ -3,6 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { MobileNav, Sidebar } from "./components/Sidebar";
 import { TopBar } from "./components/TopBar";
 import { SemesterDialog } from "./components/SemesterDialog";
+import { SemesterDatesDialog } from "./components/SemesterDatesDialog";
 import { CalendarPage } from "./pages/CalendarPage";
 import { CanvasPage } from "./pages/CanvasPage";
 import { CoursesPage } from "./pages/CoursesPage";
@@ -19,6 +20,7 @@ function App() {
   const [page, setPage] = useState<PageId>("calendar");
   const [semesterDialogOpen, setSemesterDialogOpen] = useState(false);
   const [editingSemester, setEditingSemester] = useState<Semester | null>(null);
+  const [datesSemester, setDatesSemester] = useState<Semester | null>(null);
 
   const semester = useMemo(() => {
     if (!dashboard) return null;
@@ -127,6 +129,7 @@ function App() {
               onActivate={activateSemester}
               onArchive={archiveSemester}
               onDelete={deleteSemester}
+              onDates={setDatesSemester}
             />
           )}
           {page === "settings" && <SettingsPage />}
@@ -134,6 +137,15 @@ function App() {
 
         <MobileNav page={page} onNavigate={setPage} />
       </div>
+
+      {datesSemester && (
+        <SemesterDatesDialog
+          open={Boolean(datesSemester)}
+          semester={datesSemester}
+          onClose={() => setDatesSemester(null)}
+          onSaved={() => void refresh()}
+        />
+      )}
 
       <SemesterDialog
         open={semesterDialogOpen}

@@ -151,11 +151,11 @@ export function WeekCalendar({
             {(positioned[index] ?? []).map(({ event, top, height }) => (
               <article
                 key={event.id}
-                className={`calendar-event calendar-event--${event.eventType}${event.completed ? " is-completed" : ""}${event.source !== "course" ? " is-clickable" : ""}`}
+                className={`calendar-event calendar-event--${event.eventType}${event.completed ? " is-completed" : ""}${event.source !== "course" && event.source !== "academic" ? " is-clickable" : ""}`}
                 style={{ top, height }}
                 title={`${event.title} · ${formatTime(new Date(event.startAt), locale)}–${formatTime(new Date(event.endAt), locale)}`}
-                role={event.source !== "course" ? "button" : undefined}
-                tabIndex={event.source !== "course" ? 0 : undefined}
+                role={event.source !== "course" && event.source !== "academic" ? "button" : undefined}
+                tabIndex={event.source !== "course" && event.source !== "academic" ? 0 : undefined}
                 onClick={() => onSelectEvent(event)}
                 onKeyDown={(keyboardEvent) => {
                   if (keyboardEvent.key === "Enter" || keyboardEvent.key === " ") {

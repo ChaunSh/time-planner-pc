@@ -1,4 +1,5 @@
-import type { CalendarEvent, Course, ScheduleException, Semester } from "../types";
+import type { CalendarEvent, Course, ScheduleException, Semester, SemesterDate } from "../types";
+import { holidayDates, isHolidaySuppressed, specialTeachingDates } from "./semesterDates";
 
 const MAX_OCCURRENCES = 600;
 
@@ -59,10 +60,14 @@ export function courseSessionsToCalendarEvents(
   courses: Course[],
   semester: Semester,
   exceptions: ScheduleException[] = [],
+  semesterDates: SemesterDate[] = [],
 ): CalendarEvent[] {
   const semesterStart = parseDateOnly(semester.startDate);
   const semesterEnd = parseDateOnly(semester.endDate);
   if (!semesterStart || !semesterEnd || semesterEnd < semesterStart) return [];
+
+  const holidays = holidayDates(semesterDates);
+  const specialTeaching = specialTeachingDates(semesterDates);
 
   const events: CalendarEvent[] = [];
   for (const course of courses) {
@@ -79,6 +84,11 @@ export function courseSessionsToCalendarEvents(
           isoWeekday === session.weekday &&
           matchesTeachingWeeks(session.teachingWeeks, weekNumber(semesterStart, cursor))
         ) {
+          if (isHolidaySuppressed(isoDate(cursor), holidays, specialTeaching)) {
+            cursor.setDate(cursor.getDate() + 1);
+            guard += 1;
+            continue;
+          }
           const start = setTime(cursor, session.startTime);
           const end = setTime(cursor, session.endTime);
           if (start && end && end > start) {

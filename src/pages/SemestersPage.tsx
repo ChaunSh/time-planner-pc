@@ -14,6 +14,7 @@ interface SemestersPageProps {
   onActivate: (semester: Semester) => Promise<void>;
   onArchive: (semester: Semester, archived: boolean) => Promise<void>;
   onDelete: (semester: Semester) => Promise<void>;
+  onDates: (semester: Semester) => void;
 }
 
 function parseDate(value: string): Date | null {
@@ -41,6 +42,7 @@ export function SemestersPage({
   onActivate,
   onArchive,
   onDelete,
+  onDates,
 }: SemestersPageProps) {
   const { language, t } = usePreferences();
   const locale = language === "zh" ? "zh-CN" : "en-US";
@@ -142,6 +144,15 @@ export function SemestersPage({
                   >
                     <Icon name="edit" size={15} />
                     {t("semesters.edit")}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn--text btn--compact"
+                    disabled={busy}
+                    onClick={() => onDates(semester)}
+                  >
+                    <Icon name="calendar" size={15} />
+                    {t("semesters.academicDates")}
                   </button>
                   <button
                     type="button"

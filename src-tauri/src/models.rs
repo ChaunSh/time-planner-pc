@@ -214,6 +214,31 @@ pub struct CreateScheduleExceptionInput {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct SemesterDate {
+    pub id: String,
+    pub semester_id: String,
+    pub kind: String,
+    pub start_date: String,
+    pub end_date: String,
+    pub title: String,
+    pub notes: Option<String>,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateSemesterDateInput {
+    pub semester_id: String,
+    pub kind: String,
+    pub start_date: String,
+    pub end_date: String,
+    pub title: String,
+    pub notes: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ImportSummary {
     pub imported_courses: usize,
     pub imported_sessions: usize,

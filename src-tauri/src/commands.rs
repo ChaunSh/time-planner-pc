@@ -5,8 +5,9 @@ use crate::database::Database;
 use crate::models::{
     AppInfo, CalendarEvent, CanvasDeadline, CanvasFeedStatus, CanvasFeedSyncResult,
     CanvasImportSummary, Course, CreateCourseInput, CreateEventInput, CreateScheduleExceptionInput,
-    CreateSemesterInput, DashboardState, ImportSummary, ScheduleException, Semester,
-    UpdateCourseInput, UpdateEventInput, UpdateSemesterInput,
+    CreateSemesterDateInput, CreateSemesterInput, DashboardState, ImportSummary,
+    ScheduleException, Semester, SemesterDate, UpdateCourseInput, UpdateEventInput,
+    UpdateSemesterInput,
 };
 use crate::services::canvas::{parse_canvas_ics, CanvasParseResult};
 use crate::services::canvas_feed;
@@ -136,6 +137,30 @@ pub fn delete_schedule_exception(
     exception_id: String,
 ) -> Result<(), String> {
     db.delete_schedule_exception(&exception_id)
+}
+
+#[tauri::command]
+pub fn list_semester_dates(
+    db: State<'_, Database>,
+    semester_id: String,
+) -> Result<Vec<SemesterDate>, String> {
+    db.list_semester_dates(&semester_id)
+}
+
+#[tauri::command]
+pub fn create_semester_date(
+    db: State<'_, Database>,
+    input: CreateSemesterDateInput,
+) -> Result<SemesterDate, String> {
+    db.create_semester_date(input)
+}
+
+#[tauri::command]
+pub fn delete_semester_date(
+    db: State<'_, Database>,
+    date_id: String,
+) -> Result<(), String> {
+    db.delete_semester_date(&date_id)
 }
 
 #[tauri::command]

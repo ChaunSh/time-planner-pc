@@ -13,7 +13,7 @@ export interface Semester {
   updatedAt: string;
 }
 
-export type CalendarEventSource = "local" | "canvas" | "course";
+export type CalendarEventSource = "local" | "canvas" | "course" | "academic";
 
 export interface CalendarEvent {
   id: string;
@@ -73,6 +73,29 @@ export interface CreateScheduleExceptionInput {
   newEndTime?: string | null;
   newClassroom?: string | null;
   note?: string | null;
+}
+
+export type SemesterDateKind = "holiday" | "special_teaching" | "exam" | "academic";
+
+export interface SemesterDate {
+  id: string;
+  semesterId: string;
+  kind: SemesterDateKind;
+  startDate: string;
+  endDate: string;
+  title: string;
+  notes?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateSemesterDateInput {
+  semesterId: string;
+  kind: SemesterDateKind;
+  startDate: string;
+  endDate: string;
+  title: string;
+  notes?: string | null;
 }
 
 export interface EntityCounts {

@@ -87,7 +87,7 @@ export function AgendaView({
           <div className="agenda-group__list">
             {group.events.map((event) => (
               <article key={event.id} className={`agenda-row${event.completed ? " is-completed" : ""}`}>
-                {event.source !== "course" ? (
+                {event.source !== "course" && event.source !== "academic" ? (
                   <button
                     type="button"
                     className={`agenda-check${event.completed ? " is-checked" : ""}`}
@@ -112,9 +112,21 @@ export function AgendaView({
                   {event.description && <p className="agenda-row__description">{event.description}</p>}
                 </div>
                 <span className={`event-type-pill event-type-pill--${event.eventType}`}>
-                  {t(event.eventType === "course" ? "calendar.typeCourse" : event.eventType === "deadline" ? "calendar.typeDeadline" : event.eventType === "exam" ? "calendar.typeExam" : "calendar.typePersonal")}
+                  {t(
+                    event.eventType === "course"
+                      ? "calendar.typeCourse"
+                      : event.eventType === "deadline"
+                        ? "calendar.typeDeadline"
+                        : event.eventType === "exam"
+                          ? "calendar.typeExam"
+                          : event.eventType === "holiday"
+                            ? "calendar.typeHoliday"
+                            : event.eventType === "special"
+                              ? "calendar.typeSpecial"
+                              : "calendar.typePersonal",
+                  )}
                 </span>
-                {event.source !== "canvas" && event.source !== "course" && (
+                {event.source !== "canvas" && event.source !== "course" && event.source !== "academic" && (
                   <button
                     type="button"
                     className="icon-button icon-button--small agenda-delete"
@@ -125,7 +137,7 @@ export function AgendaView({
                     <Icon name="edit" size={14} />
                   </button>
                 )}
-                {event.source !== "canvas" && event.source !== "course" && (
+                {event.source !== "canvas" && event.source !== "course" && event.source !== "academic" && (
                   <button
                     type="button"
                     className="icon-button icon-button--small agenda-delete"
