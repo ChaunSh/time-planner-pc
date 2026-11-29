@@ -4,6 +4,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use serde_json::{json, Value};
+use tauri::{AppHandle, Manager};
 
 const ALLOWED_METHODS: &[&str] = &[
     "health",
@@ -40,24 +41,51 @@ impl Drop for MailRuntime {
     }
 }
 
-fn service_executable() -> Result<std::path::PathBuf, String> {
+fn service_executable(app: &AppHandle) -> Result<std::path::PathBuf, String> {
     if let Ok(value) = std::env::var("COURSE_PLANNER_MAIL_SERVICE") {
         let path = std::path::PathBuf::from(value);
         if path.is_file() {
             return Ok(path);
         }
     }
-    let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("..")
-        .join("windows-mail-service")
-        .join("bin")
-        .join("Release")
-        .join("net10.0")
-        .join("CoursePlanner.MailService.exe");
-    if path.is_file() {
+    let mut candidates = Vec::new();
+    if let Ok(resource_dir) = app.path().resource_dir() {
+        candidates.push(
+            resource_dir
+                .join("resources")
+                .join("mail-service")
+                .join("CoursePlanner.MailService.exe"),
+        );
+        candidates.push(
+            resource_dir
+                .join("mail-service")
+                .join("CoursePlanner.MailService.exe"),
+        );
+        candidates.push(resource_dir.join("CoursePlanner.MailService.exe"));
+    }
+    if let Ok(executable) = std::env::current_exe() {
+        if let Some(directory) = executable.parent() {
+            candidates.push(
+                directory
+                    .join("mail-service")
+                    .join("CoursePlanner.MailService.exe"),
+            );
+            candidates.push(directory.join("CoursePlanner.MailService.exe"));
+        }
+    }
+    candidates.push(
+        std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("windows-mail-service")
+            .join("bin")
+            .join("Release")
+            .join("net10.0")
+            .join("CoursePlanner.MailService.exe"),
+    );
+    if let Some(path) = candidates.into_iter().find(|path| path.is_file()) {
         return Ok(path);
     }
-    Err("Windows mail service executable is missing; build windows-mail-service first".to_string())
+    Err("Windows mail service executable is missing; build or bundle the sidecar first".to_string())
 }
 
 fn pipe_path(name: &str) -> String {
@@ -124,7 +152,7 @@ fn child_alive(runtime: &MailRuntime) -> bool {
     false
 }
 
-pub fn start(runtime: &MailRuntime) -> Result<Value, String> {
+pub fn start(app: &AppHandle, runtime: &MailRuntime) -> Result<Value, String> {
     if child_alive(runtime) {
         let pipe = runtime
             .pipe_name
@@ -134,7 +162,7 @@ pub fn start(runtime: &MailRuntime) -> Result<Value, String> {
             .ok_or_else(|| "Mail service pipe is unavailable".to_string())?;
         return request(&pipe, "health", json!({}));
     }
-    let executable = service_executable()?;
+    let executable = service_executable(app)?;
     let pipe_name = format!("courseplanner-mail-{}", uuid::Uuid::new_v4());
     let mut command = Command::new(executable);
     command

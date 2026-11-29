@@ -270,7 +270,7 @@ pub fn remove_lan_peer(
 pub async fn start_mail_service(app: AppHandle) -> Result<Value, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let runtime = app.state::<MailRuntime>();
-        crate::services::mail::start(&runtime)
+        crate::services::mail::start(&app, &runtime)
     })
     .await
     .map_err(|error| format!("Mail service task failed: {error}"))?

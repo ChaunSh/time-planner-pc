@@ -33,4 +33,6 @@ release/
 # .NET sidecar build output
 windows-mail-service/bin/
 windows-mail-service/obj/
+src-tauri/resources/mail-service/*
+!src-tauri/resources/mail-service/README.txt
 

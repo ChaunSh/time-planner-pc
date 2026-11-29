@@ -177,6 +177,13 @@ Verification after the fix:
   been APK/device verified.
 - Windows LAN regression after the secure-store refactor: server started with the same device
   identity/fingerprint and stopped normally.
+- The .NET sidecar was published as a self-contained single-file executable (79,855,672 bytes) and
+  copied by the unbundled Tauri build into `target/release/resources/mail-service/`. Starting the
+  mail service from that release exe returned protocol version 1 and stopped cleanly, confirming the
+  production resource resolver path.
+- Windows-only resource configuration was split into `tauri.windows.conf.json` so the Android bundle
+  does not include the Windows sidecar; the split still needs a final Windows installer/APK build
+  check.
 - Cached email → AI was verified with a seeded body row and the local OpenAI-compatible mock:
   `list_cached_mail` exposed the cached message, `analyze_cached_email` read its body through the
   named pipe, produced email-sourced suggestions, and accepting one created an event. The seeded

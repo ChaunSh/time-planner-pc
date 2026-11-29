@@ -114,11 +114,17 @@ methods. The child process is killed when the app state is dropped.
 
 ## Deployment
 
-For now the bridge resolves:
+`scripts/publish-mail-sidecar.ps1` publishes a self-contained single-file service into
+`src-tauri/resources/mail-service/`. `tauri.windows.conf.json` includes it as a Windows-only bundle
+resource; Android excludes it.
 
-1. `COURSE_PLANNER_MAIL_SERVICE` environment variable, or
-2. the development build path
-   `windows-mail-service/bin/Release/net10.0/CoursePlanner.MailService.exe`.
+The bridge resolves, in order:
 
-Final packaging must include the service as a Tauri sidecar/external binary and update the resolver.
+1. `COURSE_PLANNER_MAIL_SERVICE` environment variable;
+2. `<resource_dir>/resources/mail-service/CoursePlanner.MailService.exe`;
+3. `<resource_dir>/mail-service/CoursePlanner.MailService.exe`;
+4. the exe directory candidates;
+5. the development build path.
+
+The unbundled release exe started the resource copy successfully. See [BUILDING.md](BUILDING.md).
 No installer is produced until the whole goal is complete.
