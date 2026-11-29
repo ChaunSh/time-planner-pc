@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "r
 import { Icon } from "../components/Icon";
 import { EmptyState } from "../components/EmptyState";
 import { CourseDialog } from "../components/CourseDialog";
+import { ScheduleExceptionDialog } from "../components/ScheduleExceptionDialog";
 import { SisImportDialog } from "../components/SisImportDialog";
 import { usePreferences } from "../i18n";
 import { api, errorMessage } from "../services/tauri";
@@ -40,6 +41,7 @@ export function CoursesPage({ dashboard, onRefresh, onCreateSemester }: CoursesP
   const [importOpen, setImportOpen] = useState(false);
   const [courseDialogOpen, setCourseDialogOpen] = useState(false);
   const [editingCourse, setEditingCourse] = useState<Course | null>(null);
+  const [exceptionCourse, setExceptionCourse] = useState<Course | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
   const loadCourses = useCallback(async () => {
@@ -257,6 +259,16 @@ export function CoursesPage({ dashboard, onRefresh, onCreateSemester }: CoursesP
                 </button>
                 <button
                   type="button"
+                  className="btn btn--text btn--compact"
+                  onClick={() => setExceptionCourse(course)}
+                  disabled={busyId === course.id || course.sessions.length === 0}
+                  title={t("courses.exceptionsHint")}
+                >
+                  <Icon name="calendar" size={15} />
+                  {t("courses.exceptions")}
+                </button>
+                <button
+                  type="button"
                   className="btn btn--text btn--compact course-card__delete"
                   onClick={() => void removeCourse(course)}
                   disabled={busyId === course.id}
@@ -288,6 +300,15 @@ export function CoursesPage({ dashboard, onRefresh, onCreateSemester }: CoursesP
             setEditingCourse(null);
           }}
           onSaved={() => void handleCourseSaved()}
+        />
+      )}
+      {semester && exceptionCourse && (
+        <ScheduleExceptionDialog
+          open={Boolean(exceptionCourse)}
+          semesterId={semester.id}
+          course={exceptionCourse}
+          onClose={() => setExceptionCourse(null)}
+          onSaved={() => void onRefresh()}
         />
       )}
     </section>

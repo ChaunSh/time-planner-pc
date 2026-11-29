@@ -84,15 +84,16 @@ export function CalendarPage({
     }
     setEventsError(null);
     try {
-      const [localEvents, canvasDeadlines, courses] = await Promise.all([
+      const [localEvents, canvasDeadlines, courses, scheduleExceptions] = await Promise.all([
         api.listEvents(semester.id),
         api.listCanvasDeadlines(false),
         api.listCourses(semester.id),
+        api.listScheduleExceptions(semester.id),
       ]);
       const canvasEvents = canvasDeadlines
         .map(canvasDeadlineToCalendarEvent)
         .filter((event): event is CalendarEvent => event !== null);
-      const courseEvents = courseSessionsToCalendarEvents(courses, semester);
+      const courseEvents = courseSessionsToCalendarEvents(courses, semester, scheduleExceptions);
       setEvents([...localEvents, ...canvasEvents, ...courseEvents]);
     } catch (cause) {
       setEventsError(errorMessage(cause));

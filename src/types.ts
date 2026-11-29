@@ -29,6 +29,7 @@ export interface CalendarEvent {
   canvasDeadlineId?: string | null;
   courseId?: string | null;
   courseSessionId?: string | null;
+  scheduleExceptionId?: string | null;
 }
 
 export interface CreateEventInput {
@@ -44,6 +45,34 @@ export interface CreateEventInput {
 
 export interface UpdateEventInput extends CreateEventInput {
   id: string;
+}
+
+export type ScheduleExceptionType = "cancelled" | "moved" | "makeup";
+
+export interface ScheduleException {
+  id: string;
+  classSessionId: string;
+  courseId: string;
+  originalDate: string;
+  exceptionType: ScheduleExceptionType;
+  newDate?: string | null;
+  newStartTime?: string | null;
+  newEndTime?: string | null;
+  newClassroom?: string | null;
+  note?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateScheduleExceptionInput {
+  classSessionId: string;
+  originalDate: string;
+  exceptionType: ScheduleExceptionType;
+  newDate?: string | null;
+  newStartTime?: string | null;
+  newEndTime?: string | null;
+  newClassroom?: string | null;
+  note?: string | null;
 }
 
 export interface EntityCounts {

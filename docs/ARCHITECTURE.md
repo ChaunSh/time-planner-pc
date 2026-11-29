@@ -62,6 +62,9 @@ or isolated in native modules. Android must not contain email or AI execution co
 | `create_course` | `CreateCourseInput` | `Course` | Manual course + validated recurring sessions |
 | `update_course` | `UpdateCourseInput` | `Course` | Replaces sessions transactionally |
 | `delete_course` | `courseId` | none | Explicit delete; sessions cascade |
+| `list_schedule_exceptions` | `semesterId?` | `ScheduleException[]` | Joined session/course occurrences |
+| `create_schedule_exception` | `CreateScheduleExceptionInput` | `ScheduleException` | Cancelled/moved/make-up; original rule untouched |
+| `delete_schedule_exception` | `exceptionId` | none | Removes one exception |
 | `parse_sis_text_command` | `text` | `SisParseResult` | Pure parser; never writes to SQLite |
 | `import_sis_courses` | `{ semesterId, courses }` | `ImportSummary` | Explicit user-confirmed import; duplicate codes skipped |
 | `list_events` | `semesterId?` | `CalendarEvent[]` | Calendar events for one semester or all |
@@ -91,7 +94,7 @@ Rules:
   `canvas-feed-synced` / `canvas-feed-sync-failed` events containing only non-secret data.
 - New commands must be added to `generate_handler!` and the capability model reviewed.
 
-## 4. Database v3
+## 4. Database v4
 
 Database path: Tauri `app_data_dir()/course_planner.sqlite3`.
 
@@ -101,6 +104,7 @@ Database path: Tauri `app_data_dir()/course_planner.sqlite3`.
 | `semesters` | Semester metadata and archive flag |
 | `courses` | Course metadata owned by a semester |
 | `class_sessions` | Recurring class sessions, including `teaching_weeks` patterns |
+| `schedule_exceptions` | Per-occurrence cancellation, move or make-up; original rule untouched |
 | `calendar_events` | Personal/confirmed events and completion state |
 | `canvas_deadlines` | Canvas feed deadlines and manual submission state |
 | `app_settings` | Key/value preferences, active semester |
@@ -108,6 +112,8 @@ Database path: Tauri `app_data_dir()/course_planner.sqlite3`.
 `class_sessions.teaching_weeks` stores one of `all`, `odd`, `even`, or a canonical range list such as
 `1-3,5-7,9`. The calendar projection computes the semester week number from the semester start date
 and filters occurrences before rendering. Migration v3 normalizes legacy `[]` values to `all`.
+Migration v4 adds `schedule_exceptions`, which is applied after recurring occurrences are expanded;
+a cancelled exception removes the occurrence, moved replaces it, and make-up adds an extra one.
 
 Deleting a semester is explicit and confirmed. It removes the semester, its courses/sessions and its
 calendar events in one transaction, while Canvas deadlines remain global and unaffected.

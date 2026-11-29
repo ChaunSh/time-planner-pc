@@ -4,9 +4,9 @@ use tauri::{AppHandle, State};
 use crate::database::Database;
 use crate::models::{
     AppInfo, CalendarEvent, CanvasDeadline, CanvasFeedStatus, CanvasFeedSyncResult,
-    CanvasImportSummary, Course, CreateCourseInput, CreateEventInput, CreateSemesterInput,
-    DashboardState, ImportSummary, Semester, UpdateCourseInput, UpdateEventInput,
-    UpdateSemesterInput,
+    CanvasImportSummary, Course, CreateCourseInput, CreateEventInput, CreateScheduleExceptionInput,
+    CreateSemesterInput, DashboardState, ImportSummary, ScheduleException, Semester,
+    UpdateCourseInput, UpdateEventInput, UpdateSemesterInput,
 };
 use crate::services::canvas::{parse_canvas_ics, CanvasParseResult};
 use crate::services::canvas_feed;
@@ -112,6 +112,30 @@ pub fn update_course(
 #[tauri::command]
 pub fn delete_course(db: State<'_, Database>, course_id: String) -> Result<(), String> {
     db.delete_course(&course_id)
+}
+
+#[tauri::command]
+pub fn list_schedule_exceptions(
+    db: State<'_, Database>,
+    semester_id: Option<String>,
+) -> Result<Vec<ScheduleException>, String> {
+    db.list_schedule_exceptions(semester_id.as_deref())
+}
+
+#[tauri::command]
+pub fn create_schedule_exception(
+    db: State<'_, Database>,
+    input: CreateScheduleExceptionInput,
+) -> Result<ScheduleException, String> {
+    db.create_schedule_exception(input)
+}
+
+#[tauri::command]
+pub fn delete_schedule_exception(
+    db: State<'_, Database>,
+    exception_id: String,
+) -> Result<(), String> {
+    db.delete_schedule_exception(&exception_id)
 }
 
 #[tauri::command]

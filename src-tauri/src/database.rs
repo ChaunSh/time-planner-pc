@@ -9,9 +9,9 @@ use uuid::Uuid;
 
 use crate::models::{
     CalendarEvent, CanvasDeadline, CanvasImportSummary, ClassSession, Course, CourseSessionInput,
-    CourseWriteInput, CreateCourseInput, CreateEventInput, CreateSemesterInput, DashboardState,
-    EntityCounts, ImportSummary, Semester, UpdateCourseInput, UpdateEventInput,
-    UpdateSemesterInput,
+    CourseWriteInput, CreateCourseInput, CreateEventInput, CreateScheduleExceptionInput,
+    CreateSemesterInput, DashboardState, EntityCounts, ImportSummary, ScheduleException, Semester,
+    UpdateCourseInput, UpdateEventInput, UpdateSemesterInput,
 };
 use crate::services::canvas::parse_canvas_ics;
 use crate::services::sis::SisCourse;
@@ -109,6 +109,24 @@ CREATE INDEX idx_canvas_deadlines_cancelled ON canvas_deadlines(is_cancelled);
 UPDATE class_sessions
 SET teaching_weeks = 'all'
 WHERE teaching_weeks IS NULL OR TRIM(teaching_weeks) = '' OR TRIM(teaching_weeks) = '[]';
+"#, r#"
+CREATE TABLE schedule_exceptions (
+    id TEXT PRIMARY KEY NOT NULL,
+    class_session_id TEXT NOT NULL REFERENCES class_sessions(id) ON DELETE CASCADE,
+    original_date TEXT NOT NULL,
+    exception_type TEXT NOT NULL
+        CHECK (exception_type IN ('cancelled', 'moved', 'makeup')),
+    new_date TEXT,
+    new_start_time TEXT,
+    new_end_time TEXT,
+    new_classroom TEXT,
+    note TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    UNIQUE(class_session_id, original_date)
+);
+CREATE INDEX idx_schedule_exceptions_session ON schedule_exceptions(class_session_id);
+CREATE INDEX idx_schedule_exceptions_original ON schedule_exceptions(original_date);
 "#];
 
 pub struct Database {
@@ -356,6 +374,129 @@ impl Database {
             .map_err(|error| format!("Cannot delete course: {error}"))?;
         if deleted == 0 {
             return Err("Course not found".to_string());
+        }
+        Ok(())
+    }
+
+    pub fn list_schedule_exceptions(
+        &self,
+        semester_id: Option<&str>,
+    ) -> Result<Vec<ScheduleException>, String> {
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| "Local database lock is unavailable".to_string())?;
+        let mut statement = conn
+            .prepare(
+                "SELECT e.id, e.class_session_id, s.course_id, e.original_date, e.exception_type,
+                        e.new_date, e.new_start_time, e.new_end_time, e.new_classroom, e.note,
+                        e.created_at, e.updated_at
+                 FROM schedule_exceptions e
+                 JOIN class_sessions s ON s.id = e.class_session_id
+                 JOIN courses c ON c.id = s.course_id
+                 WHERE (?1 IS NULL OR c.semester_id = ?1)
+                 ORDER BY e.original_date ASC, e.created_at ASC",
+            )
+            .map_err(|error| format!("Cannot prepare schedule exceptions: {error}"))?;
+        statement
+            .query_map(params![semester_id], |row| {
+                Ok(ScheduleException {
+                    id: row.get(0)?,
+                    class_session_id: row.get(1)?,
+                    course_id: row.get(2)?,
+                    original_date: row.get(3)?,
+                    exception_type: row.get(4)?,
+                    new_date: row.get(5)?,
+                    new_start_time: row.get(6)?,
+                    new_end_time: row.get(7)?,
+                    new_classroom: row.get(8)?,
+                    note: row.get(9)?,
+                    created_at: row.get(10)?,
+                    updated_at: row.get(11)?,
+                })
+            })
+            .map_err(|error| format!("Cannot read schedule exceptions: {error}"))?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|error| format!("Cannot decode schedule exceptions: {error}"))
+    }
+
+    pub fn create_schedule_exception(
+        &self,
+        input: CreateScheduleExceptionInput,
+    ) -> Result<ScheduleException, String> {
+        let values = validate_schedule_exception(&input)?;
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| "Local database lock is unavailable".to_string())?;
+        let course_id = conn
+            .query_row(
+                "SELECT s.course_id FROM class_sessions s WHERE s.id = ?1",
+                params![input.class_session_id],
+                |row| row.get::<_, String>(0),
+            )
+            .optional()
+            .map_err(|error| format!("Cannot read class session: {error}"))?
+            .ok_or_else(|| "Class session not found".to_string())?;
+
+        let id = Uuid::new_v4().to_string();
+        let now = Utc::now().to_rfc3339();
+        conn.execute(
+            "INSERT INTO schedule_exceptions
+                (id, class_session_id, original_date, exception_type, new_date, new_start_time,
+                 new_end_time, new_classroom, note, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+            params![
+                &id,
+                &input.class_session_id,
+                &values.original_date,
+                &values.exception_type,
+                values.new_date.as_deref(),
+                values.new_start_time.as_deref(),
+                values.new_end_time.as_deref(),
+                values.new_classroom.as_deref(),
+                values.note.as_deref(),
+                &now,
+                &now
+            ],
+        )
+        .map_err(|error| {
+            if error.to_string().contains("UNIQUE") {
+                "An exception already exists for this class occurrence".to_string()
+            } else {
+                format!("Cannot create schedule exception: {error}")
+            }
+        })?;
+
+        Ok(ScheduleException {
+            id,
+            class_session_id: input.class_session_id,
+            course_id,
+            original_date: values.original_date,
+            exception_type: values.exception_type,
+            new_date: values.new_date,
+            new_start_time: values.new_start_time,
+            new_end_time: values.new_end_time,
+            new_classroom: values.new_classroom,
+            note: values.note,
+            created_at: now.clone(),
+            updated_at: now,
+        })
+    }
+
+    pub fn delete_schedule_exception(&self, exception_id: &str) -> Result<(), String> {
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| "Local database lock is unavailable".to_string())?;
+        let deleted = conn
+            .execute(
+                "DELETE FROM schedule_exceptions WHERE id = ?1",
+                params![exception_id],
+            )
+            .map_err(|error| format!("Cannot delete schedule exception: {error}"))?;
+        if deleted == 0 {
+            return Err("Schedule exception not found".to_string());
         }
         Ok(())
     }
@@ -1199,6 +1340,101 @@ fn current_schema_version(conn: &Connection) -> Result<i64, String> {
     .map_err(|error| format!("Cannot read schema version: {error}"))
 }
 
+struct ScheduleExceptionValues {
+    original_date: String,
+    exception_type: String,
+    new_date: Option<String>,
+    new_start_time: Option<String>,
+    new_end_time: Option<String>,
+    new_classroom: Option<String>,
+    note: Option<String>,
+}
+
+fn validate_schedule_exception(
+    input: &CreateScheduleExceptionInput,
+) -> Result<ScheduleExceptionValues, String> {
+    let original = NaiveDate::parse_from_str(input.original_date.trim(), "%Y-%m-%d")
+        .map_err(|_| "Original class date must use YYYY-MM-DD".to_string())?;
+    let exception_type = match input.exception_type.as_str() {
+        "cancelled" | "moved" | "makeup" => input.exception_type.clone(),
+        _ => return Err("Unsupported schedule exception type".to_string()),
+    };
+    let note = input
+        .note
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string);
+    if note.as_ref().is_some_and(|value| value.chars().count() > 1000) {
+        return Err("Schedule exception note must be 1000 characters or fewer".to_string());
+    }
+
+    if exception_type == "cancelled" {
+        return Ok(ScheduleExceptionValues {
+            original_date: original.format("%Y-%m-%d").to_string(),
+            exception_type,
+            new_date: None,
+            new_start_time: None,
+            new_end_time: None,
+            new_classroom: None,
+            note,
+        });
+    }
+
+    let new_date = NaiveDate::parse_from_str(
+        input
+            .new_date
+            .as_deref()
+            .ok_or_else(|| "A new date is required for moved or make-up classes".to_string())?
+            .trim(),
+        "%Y-%m-%d",
+    )
+    .map_err(|_| "New class date must use YYYY-MM-DD".to_string())?;
+    let start = NaiveTime::parse_from_str(
+        input
+            .new_start_time
+            .as_deref()
+            .ok_or_else(|| "A new start time is required".to_string())?
+            .trim(),
+        "%H:%M",
+    )
+    .map_err(|_| "New class start time must use HH:MM".to_string())?;
+    let end = NaiveTime::parse_from_str(
+        input
+            .new_end_time
+            .as_deref()
+            .ok_or_else(|| "A new end time is required".to_string())?
+            .trim(),
+        "%H:%M",
+    )
+    .map_err(|_| "New class end time must use HH:MM".to_string())?;
+    if end <= start {
+        return Err("New class end time must be later than its start time".to_string());
+    }
+    let new_classroom = input
+        .new_classroom
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string);
+    if new_classroom
+        .as_ref()
+        .is_some_and(|value| value.chars().count() > 120)
+    {
+        return Err("New classroom must be 120 characters or fewer".to_string());
+    }
+
+    Ok(ScheduleExceptionValues {
+        original_date: original.format("%Y-%m-%d").to_string(),
+        exception_type,
+        new_date: Some(new_date.format("%Y-%m-%d").to_string()),
+        new_start_time: Some(start.format("%H:%M").to_string()),
+        new_end_time: Some(end.format("%H:%M").to_string()),
+        new_classroom,
+        note,
+    })
+}
+
 fn validate_teaching_weeks(value: Option<&str>) -> Result<String, String> {
     let raw = value.unwrap_or("all").trim().to_ascii_lowercase();
     if raw.is_empty() || raw == "all" {
@@ -1672,7 +1908,7 @@ mod tests {
         migrate(&mut conn).expect("second migration");
 
         let version = current_schema_version(&conn).expect("read schema version");
-        assert_eq!(version, 3);
+        assert_eq!(version, 4);
 
         for table in [
             "semesters",
@@ -1681,6 +1917,7 @@ mod tests {
             "calendar_events",
             "canvas_deadlines",
             "app_settings",
+            "schedule_exceptions",
         ] {
             let exists: i64 = conn
                 .query_row(
@@ -1712,7 +1949,7 @@ mod tests {
         assert!(!semesters[0].is_archived);
 
         let dashboard = database.dashboard().expect("read dashboard");
-        assert_eq!(dashboard.schema_version, 3);
+        assert_eq!(dashboard.schema_version, 4);
         assert_eq!(dashboard.counts.semesters, 1);
         assert_eq!(dashboard.counts.courses, 0);
         assert_eq!(dashboard.semesters.len(), 1);
@@ -1951,6 +2188,114 @@ mod tests {
             },
         });
         assert!(bad_time.is_err());
+    }
+
+    #[test]
+    fn schedule_exceptions_are_created_listed_and_deleted() {
+        let database = test_database();
+        let semester = database
+            .create_semester(CreateSemesterInput {
+                name: "Fall 2026".to_string(),
+                academic_year: "2026-27".to_string(),
+                start_date: "2026-09-01".to_string(),
+                end_date: "2026-12-20".to_string(),
+            })
+            .expect("create semester");
+        let course = database
+            .create_course(CreateCourseInput {
+                semester_id: semester.id.clone(),
+                course: CourseWriteInput {
+                    code: Some("COMP 102".to_string()),
+                    name: "Programming".to_string(),
+                    section: None,
+                    component: None,
+                    credits: None,
+                    grading_basis: None,
+                    instructor: None,
+                    color: None,
+                    notes: None,
+                    sessions: vec![CourseSessionInput {
+                        weekday: 2,
+                        start_time: "09:00".to_string(),
+                        end_time: "10:00".to_string(),
+                        classroom: Some("Room 1".to_string()),
+                        first_date: Some("2026-09-01".to_string()),
+                        last_date: Some("2026-12-20".to_string()),
+                        teaching_weeks: None,
+                    }],
+                },
+            })
+            .expect("create course");
+        let session_id = course.sessions[0].id.clone();
+
+        let cancelled = database
+            .create_schedule_exception(CreateScheduleExceptionInput {
+                class_session_id: session_id.clone(),
+                original_date: "2026-09-08".to_string(),
+                exception_type: "cancelled".to_string(),
+                new_date: None,
+                new_start_time: None,
+                new_end_time: None,
+                new_classroom: None,
+                note: Some("Holiday".to_string()),
+            })
+            .expect("create cancelled exception");
+        assert_eq!(cancelled.course_id, course.id);
+        assert_eq!(cancelled.exception_type, "cancelled");
+
+        let duplicate = database.create_schedule_exception(CreateScheduleExceptionInput {
+            class_session_id: session_id.clone(),
+            original_date: "2026-09-08".to_string(),
+            exception_type: "cancelled".to_string(),
+            new_date: None,
+            new_start_time: None,
+            new_end_time: None,
+            new_classroom: None,
+            note: None,
+        });
+        assert!(duplicate.is_err());
+
+        let moved = database
+            .create_schedule_exception(CreateScheduleExceptionInput {
+                class_session_id: session_id,
+                original_date: "2026-09-15".to_string(),
+                exception_type: "moved".to_string(),
+                new_date: Some("2026-09-16".to_string()),
+                new_start_time: Some("14:00".to_string()),
+                new_end_time: Some("15:30".to_string()),
+                new_classroom: Some("Room 202".to_string()),
+                note: None,
+            })
+            .expect("create moved exception");
+        assert_eq!(moved.new_date.as_deref(), Some("2026-09-16"));
+
+        let exceptions = database
+            .list_schedule_exceptions(Some(&semester.id))
+            .expect("list exceptions");
+        assert_eq!(exceptions.len(), 2);
+
+        database
+            .delete_schedule_exception(&cancelled.id)
+            .expect("delete cancelled exception");
+        assert_eq!(
+            database
+                .list_schedule_exceptions(Some(&semester.id))
+                .expect("list")
+                .len(),
+            1
+        );
+
+        let invalid = database.create_schedule_exception(CreateScheduleExceptionInput {
+            class_session_id: String::new(),
+            original_date: "2026-09-22".to_string(),
+            exception_type: "cancelled".to_string(),
+            new_date: None,
+            new_start_time: None,
+            new_end_time: None,
+            new_classroom: None,
+            note: None,
+        });
+        assert!(invalid.is_err());
     }
 
     #[test]

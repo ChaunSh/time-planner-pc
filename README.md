@@ -38,6 +38,8 @@ Cross-platform academic calendar and productivity application for **Windows** an
 - Manual course CRUD with multiple class sessions, weekday/time validation, classroom, first/last
   dates, teaching-week patterns (every/odd/even/custom ranges), color and notes; course sessions are
   projected into all calendar views.
+- Per-occurrence schedule exceptions: cancelled, moved and make-up classes; the original recurring
+  rule is never rewritten.
 - SIS import preview and confirmation; imported courses/sessions are persisted to SQLite.
 - Canvas Calendar Feed (ICS) parsing with UTC/IANA time zones, all-day dates, UID dedupe and
   cancellation handling.
@@ -95,7 +97,7 @@ permissions.
 See [docs/QA_REPORT.md](docs/QA_REPORT.md) for the full report and known limitations.
 
 - Frontend TypeScript/Vite production build: **pass**
-- Rust `cargo check` and 23 tests: **pass**
+- Rust `cargo check` and 24 tests: **pass**
 - Windows release exe: **built and verified** (Tauri 2.13, React UI, SQLite, Canvas feed)
 - Windows installer: **not regenerated** while the overall target is in progress
 - Windows startup caveat: workspace integrity must be Medium; use
@@ -120,5 +122,6 @@ docs/                 Architecture, migration plan, toolchain and QA docs
 - [Architecture](docs/ARCHITECTURE.md)
 - [Tauri toolchain](docs/TOOLCHAIN_TAURI.md)
 - [Canvas feed security](docs/CANVAS_FEED.md)
+- [Schedule exceptions](docs/SCHEDULE_EXCEPTIONS.md)
 - [QA report](docs/QA_REPORT.md)
 - [Historical Flutter toolchain note](docs/TOOLCHAIN.md) — superseded

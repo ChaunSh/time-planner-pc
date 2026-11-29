@@ -1,4 +1,4 @@
-import type { CalendarEvent, Course, Semester } from "../types";
+import type { CalendarEvent, Course, ScheduleException, Semester } from "../types";
 
 const MAX_OCCURRENCES = 600;
 
@@ -58,6 +58,7 @@ function matchesTeachingWeeks(pattern: string | null | undefined, week: number):
 export function courseSessionsToCalendarEvents(
   courses: Course[],
   semester: Semester,
+  exceptions: ScheduleException[] = [],
 ): CalendarEvent[] {
   const semesterStart = parseDateOnly(semester.startDate);
   const semesterEnd = parseDateOnly(semester.endDate);
@@ -102,5 +103,42 @@ export function courseSessionsToCalendarEvents(
       }
     }
   }
+
+  for (const exception of exceptions) {
+    const course = courses.find((item) => item.id === exception.courseId);
+    const session = course?.sessions.find((item) => item.id === exception.classSessionId);
+    if (!course || !session) continue;
+
+    if (exception.exceptionType === "cancelled" || exception.exceptionType === "moved") {
+      const originalId = `course:${session.id}:${exception.originalDate}`;
+      const index = events.findIndex((event) => event.id === originalId);
+      if (index >= 0) events.splice(index, 1);
+    }
+    if (exception.exceptionType === "cancelled") continue;
+
+    if (!exception.newDate || !exception.newStartTime || !exception.newEndTime) continue;
+    const date = parseDateOnly(exception.newDate);
+    if (!date) continue;
+    const start = setTime(date, exception.newStartTime);
+    const end = setTime(date, exception.newEndTime);
+    if (!start || !end || end <= start) continue;
+
+    events.push({
+      id: `course-exception:${exception.id}`,
+      title: course.code ? `${course.code} ${course.name}` : course.name,
+      startAt: start.toISOString(),
+      endAt: end.toISOString(),
+      allDay: false,
+      eventType: "course",
+      completed: false,
+      location: exception.newClassroom ?? session.classroom ?? null,
+      description: exception.note ?? course.instructor ?? null,
+      source: "course",
+      courseId: course.id,
+      courseSessionId: session.id,
+      scheduleExceptionId: exception.id,
+    });
+  }
+
   return events;
 }

@@ -18,9 +18,9 @@ Details: [MIGRATION_TO_TAURI.md](MIGRATION_TO_TAURI.md).
 | Check | Command | Result |
 |---|---|---|
 | TypeScript type check | `npm run build` (`tsc`) | Pass |
-| Vite production bundle | `npm run build` | Pass, 48 modules |
+| Vite production bundle | `npm run build` | Pass, 49 modules |
 | Rust compile | `cargo check` | Pass |
-| Rust tests | `cargo test` | 23 passed, 0 failed |
+| Rust tests | `cargo test` | 24 passed, 0 failed |
 | Android debug build | `tauri android build -d --apk --target aarch64` | Pass |
 | Android release build | `tauri android build --apk --target aarch64` | Pass |
 | Android signature verification | `apksigner verify --verbose` | v2 and v3 verified |
@@ -29,10 +29,11 @@ Details: [MIGRATION_TO_TAURI.md](MIGRATION_TO_TAURI.md).
 
 Rust tests cover:
 
-- Migration idempotency and all v3 tables.
+- Migration idempotency and all v4 tables.
 - Semester insert/list/dashboard counts.
 - Semester update, first-semester auto-activation, active switching, archive/unarchive and delete.
 - Teaching-week patterns: every week, odd, even, normalized custom ranges, and invalid inputs.
+- Schedule exceptions: cancelled/moved creation, duplicate rejection, list and delete.
 - Manual course creation with multiple sessions, transactional update, delete, and time/weekday validation.
 - Invalid date range and duplicate semester rejection.
 - SIS single course / multiple courses / multiple sections.
@@ -108,6 +109,9 @@ Verification after the fix:
 - Odd-week filtering was verified through the running Tauri app: the course appeared in week 13,
   disappeared in week 14, and reappeared in week 15. Custom week fields are exposed in the course
   session editor. Test data was removed.
+- Schedule exceptions were verified through the running Tauri app: cancellation produced 0 events
+  in week 13, a moved occurrence produced 1 event in week 14, and a make-up added a second event in
+  week 15. The exception dialog rendered session, date, type and note fields. Test data was removed.
 
 **Status: Windows build + interactive runtime = verified on this host.**
 

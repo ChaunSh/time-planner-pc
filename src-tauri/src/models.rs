@@ -184,6 +184,36 @@ pub struct UpdateCourseInput {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct ScheduleException {
+    pub id: String,
+    pub class_session_id: String,
+    pub course_id: String,
+    pub original_date: String,
+    pub exception_type: String,
+    pub new_date: Option<String>,
+    pub new_start_time: Option<String>,
+    pub new_end_time: Option<String>,
+    pub new_classroom: Option<String>,
+    pub note: Option<String>,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateScheduleExceptionInput {
+    pub class_session_id: String,
+    pub original_date: String,
+    pub exception_type: String,
+    pub new_date: Option<String>,
+    pub new_start_time: Option<String>,
+    pub new_end_time: Option<String>,
+    pub new_classroom: Option<String>,
+    pub note: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ImportSummary {
     pub imported_courses: usize,
     pub imported_sessions: usize,
