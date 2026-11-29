@@ -1,5 +1,7 @@
 import { Icon, type IconName } from "./Icon";
+import { useAppInfo } from "../hooks/useAppInfo";
 import { usePreferences } from "../i18n";
+import { api } from "../services/tauri";
 import type { PageId, ThemeMode } from "../types";
 
 interface TopBarProps {
@@ -20,6 +22,7 @@ const themeOrder: ThemeMode[] = ["light", "dark", "system"];
 
 export function TopBar({ page, onOpenSettings }: TopBarProps) {
   const { t, language, setLanguage, themeMode, resolvedTheme, setThemeMode } = usePreferences();
+  const { info } = useAppInfo();
   const copy = pageCopy[page];
   const themeIcon: IconName =
     themeMode === "system" ? "monitor" : resolvedTheme === "dark" ? "moon" : "sun";
@@ -41,6 +44,17 @@ export function TopBar({ page, onOpenSettings }: TopBarProps) {
       </div>
 
       <div className="topbar__actions">
+        {info?.platform === "windows" && (
+          <button
+            type="button"
+            className="icon-button"
+            onClick={() => void api.toggleDesktopWidget()}
+            aria-label={t("widget.toggle")}
+            title={t("widget.toggle")}
+          >
+            <Icon name="monitor" size={19} />
+          </button>
+        )}
         <button
           type="button"
           className="icon-button"

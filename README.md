@@ -55,6 +55,8 @@ Cross-platform academic calendar and productivity application for **Windows** an
   Manager, structured pending suggestions, explicit accept/reject, calendar event creation only after
   approval, and hash-only audit runs. Direct email-to-AI piping and hosted-provider verification are
   not done yet.
+- Windows desktop widget: transparent always-on-top next-class card, later-today items, Canvas due
+  date, toggle from the top bar and persisted position. Android AppWidget is not implemented yet.
 - SIS import preview and confirmation; imported courses/sessions are persisted to SQLite.
 - Canvas Calendar Feed (ICS) parsing with UTC/IANA time zones, all-day dates, UID dedupe and
   cancellation handling.
@@ -143,5 +145,6 @@ docs/                 Architecture, migration plan, toolchain and QA docs
 - [LAN pairing and synchronization](docs/LAN_SYNC.md)
 - [Windows mail service IPC](docs/MAIL_IPC.md)
 - [AI activity review](docs/AI_REVIEW.md)
+- [Windows desktop widget](docs/DESKTOP_WIDGET.md)
 - [QA report](docs/QA_REPORT.md)
 - [Historical Flutter toolchain note](docs/TOOLCHAIN.md) — superseded

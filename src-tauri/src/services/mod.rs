@@ -5,3 +5,4 @@ pub mod lan;
 pub mod mail;
 pub mod secure_store;
 pub mod sis;
+pub mod widget;

@@ -108,6 +108,11 @@ export const api = {
   rejectActivitySuggestion: (suggestionId: string) =>
     invoke<ActivitySuggestion>("reject_activity_suggestion", { suggestionId }),
   listAiRuns: (limit = 20) => invoke<AiRun[]>("list_ai_runs", { limit }),
+  showDesktopWidget: () => invoke<boolean>("show_desktop_widget"),
+  hideDesktopWidget: () => invoke<boolean>("hide_desktop_widget"),
+  toggleDesktopWidget: () => invoke<boolean>("toggle_desktop_widget"),
+  desktopWidgetVisible: () => invoke<boolean>("desktop_widget_visible"),
+  openMainWindow: () => invoke<void>("open_main_window"),
   importSisCourses: (semesterId: string, courses: SisCourse[]) =>
     invoke<ImportSummary>("import_sis_courses", {
       input: { semesterId, courses },

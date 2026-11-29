@@ -18,7 +18,7 @@ Details: [MIGRATION_TO_TAURI.md](MIGRATION_TO_TAURI.md).
 | Check | Command | Result |
 |---|---|---|
 | TypeScript type check | `npm run build` (`tsc`) | Pass |
-| Vite production bundle | `npm run build` | Pass, 54 modules |
+| Vite production bundle | `npm run build` | Pass, 58 modules |
 | Rust compile | `cargo check` | Pass |
 | Rust tests | `cargo test` | 32 passed, 0 failed |
 | Windows mail service | `dotnet build -c Release` | Pass, 0 warnings |
@@ -161,6 +161,11 @@ Verification after the fix:
   hosted provider: two pending suggestions were stored, accepting one created a calendar event and
   linked its ID, rejecting the other created no event, and a success audit run stored hashes only.
   The test key, suggestions, runs and events were removed afterward.
+- The Windows desktop widget was opened as a separate 360 × 404 WebView, displayed the next event,
+  later-today events and semester name, and hid through its command while the main window stayed
+  usable. Test events and semester were removed afterward.
+- The widget initially deadlocked when created from a synchronous command; switching the window
+  commands to async fixed it and the second webview loaded correctly.
 - mDNS discovery was verified with a temporary advertised `_courseplanner._tcp.local.` service; the
   Tauri discovery command and Settings UI returned ID, name, address, port and fingerprint, and the
   “Use” action filled the pairing form.

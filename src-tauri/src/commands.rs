@@ -357,6 +357,31 @@ pub fn list_ai_runs(db: State<'_, Database>, limit: Option<i64>) -> Result<Vec<A
 }
 
 #[tauri::command]
+pub async fn show_desktop_widget(app: AppHandle) -> Result<bool, String> {
+    crate::services::widget::show(&app)
+}
+
+#[tauri::command]
+pub async fn hide_desktop_widget(app: AppHandle) -> Result<bool, String> {
+    crate::services::widget::hide(&app)
+}
+
+#[tauri::command]
+pub async fn toggle_desktop_widget(app: AppHandle) -> Result<bool, String> {
+    crate::services::widget::toggle(&app)
+}
+
+#[tauri::command]
+pub async fn desktop_widget_visible(app: AppHandle) -> bool {
+    crate::services::widget::is_visible(&app)
+}
+
+#[tauri::command]
+pub async fn open_main_window(app: AppHandle) -> Result<(), String> {
+    crate::services::widget::open_main(&app)
+}
+
+#[tauri::command]
 pub fn import_sis_courses(
     db: State<'_, Database>,
     input: ImportSisInput,
