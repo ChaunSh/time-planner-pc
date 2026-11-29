@@ -51,6 +51,7 @@ pub fn run() {
             commands::create_semester_date,
             commands::delete_semester_date,
             commands::export_sync_bundle,
+            commands::export_sync_bundle_since,
             commands::merge_sync_bundle,
             commands::device_identity,
             commands::set_device_name,

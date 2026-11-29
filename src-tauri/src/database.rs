@@ -164,6 +164,8 @@ CREATE TABLE lan_peers (
     paired_at TEXT NOT NULL,
     last_synced_at TEXT
 );
+"#, r#"
+ALTER TABLE lan_peers ADD COLUMN sync_cursor TEXT;
 "#];
 
 pub struct Database {
@@ -338,7 +340,7 @@ impl Database {
             .map_err(|_| "Local database lock is unavailable".to_string())?;
         conn.query_row(
             "SELECT id, name, fingerprint, token_hash, address, port, cert_pem, paired_at,
-                    last_synced_at
+                    last_synced_at, sync_cursor
              FROM lan_peers WHERE id = ?1",
             params![peer_id],
             |row| {
@@ -352,6 +354,7 @@ impl Database {
                     cert_pem: row.get(6)?,
                     paired_at: row.get(7)?,
                     last_synced_at: row.get(8)?,
+                    sync_cursor: row.get(9)?,
                 })
             },
         )
@@ -435,6 +438,19 @@ impl Database {
             params![synced_at, peer_id],
         )
         .map_err(|error| format!("Cannot update LAN peer sync time: {error}"))?;
+        Ok(())
+    }
+
+    pub fn set_lan_peer_cursor(&self, peer_id: &str, cursor: &str) -> Result<(), String> {
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| "Local database lock is unavailable".to_string())?;
+        conn.execute(
+            "UPDATE lan_peers SET sync_cursor = ?1 WHERE id = ?2",
+            params![cursor, peer_id],
+        )
+        .map_err(|error| format!("Cannot update LAN sync cursor: {error}"))?;
         Ok(())
     }
 
@@ -1670,20 +1686,48 @@ impl Database {
     }
 
     pub fn export_sync_bundle(&self) -> Result<SyncBundle, String> {
+        self.export_sync_bundle_since(None)
+    }
+
+    pub fn export_sync_bundle_since(&self, since: Option<&str>) -> Result<SyncBundle, String> {
         let conn = self
             .conn
             .lock()
             .map_err(|_| "Local database lock is unavailable".to_string())?;
+        let since = since
+            .map(|value| {
+                DateTime::parse_from_rfc3339(value)
+                    .map(|value| value.with_timezone(&Utc))
+                    .map_err(|_| "Sync cursor must be an RFC 3339 date-time".to_string())
+            })
+            .transpose()?;
+        let generated_at = Utc::now().to_rfc3339();
+        let mut semesters = read_semesters(&conn)?;
+        let mut courses = read_sync_courses(&conn)?;
+        let mut events = read_sync_events(&conn)?;
+        let mut canvas_deadlines = read_sync_deadlines(&conn)?;
+        let mut schedule_exceptions = read_sync_schedule_exceptions(&conn)?;
+        let mut semester_dates = read_sync_semester_dates(&conn)?;
+        let mut deletions = read_sync_deletions(&conn)?;
+        if let Some(since) = since {
+            semesters.retain(|item| timestamp_after(&item.updated_at, since));
+            courses.retain(|item| timestamp_after(&item.updated_at, since));
+            events.retain(|item| timestamp_after(&item.updated_at, since));
+            canvas_deadlines.retain(|item| timestamp_after(&item.updated_at, since));
+            schedule_exceptions.retain(|item| timestamp_after(&item.updated_at, since));
+            semester_dates.retain(|item| timestamp_after(&item.updated_at, since));
+            deletions.retain(|item| timestamp_after(&item.deleted_at, since));
+        }
         Ok(SyncBundle {
             schema_version: current_schema_version(&conn)?,
-            generated_at: Utc::now().to_rfc3339(),
-            semesters: read_semesters(&conn)?,
-            courses: read_sync_courses(&conn)?,
-            events: read_sync_events(&conn)?,
-            canvas_deadlines: read_sync_deadlines(&conn)?,
-            schedule_exceptions: read_sync_schedule_exceptions(&conn)?,
-            semester_dates: read_sync_semester_dates(&conn)?,
-            deletions: read_sync_deletions(&conn)?,
+            generated_at,
+            semesters,
+            courses,
+            events,
+            canvas_deadlines,
+            schedule_exceptions,
+            semester_dates,
+            deletions,
         })
     }
 
@@ -2351,6 +2395,12 @@ fn incoming_is_newer(incoming: &str, local: &str) -> bool {
         (Ok(incoming), Ok(local)) => incoming > local,
         _ => incoming > local,
     }
+}
+
+fn timestamp_after(value: &str, since: DateTime<Utc>) -> bool {
+    DateTime::parse_from_rfc3339(value)
+        .map(|value| value.with_timezone(&Utc) > since)
+        .unwrap_or(false)
 }
 
 fn apply_sync_deletion(
@@ -3093,7 +3143,7 @@ mod tests {
         migrate(&mut conn).expect("second migration");
 
         let version = current_schema_version(&conn).expect("read schema version");
-        assert_eq!(version, 7);
+        assert_eq!(version, 8);
 
         for table in [
             "semesters",
@@ -3137,7 +3187,7 @@ mod tests {
         assert!(!semesters[0].is_archived);
 
         let dashboard = database.dashboard().expect("read dashboard");
-        assert_eq!(dashboard.schema_version, 7);
+        assert_eq!(dashboard.schema_version, 8);
         assert_eq!(dashboard.counts.semesters, 1);
         assert_eq!(dashboard.counts.courses, 0);
         assert_eq!(dashboard.semesters.len(), 1);
@@ -3703,6 +3753,23 @@ mod tests {
         assert_eq!(bundle.semesters.len(), 1);
         assert_eq!(bundle.courses.len(), 1);
         assert_eq!(bundle.schedule_exceptions.len(), 1);
+        let cursor = bundle.generated_at.clone();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        source
+            .update_semester(UpdateSemesterInput {
+                id: semester.id.clone(),
+                name: "Fall 2026 updated".to_string(),
+                academic_year: "2026-27".to_string(),
+                start_date: "2026-09-01".to_string(),
+                end_date: "2026-12-20".to_string(),
+            })
+            .expect("update after cursor");
+        let delta = source
+            .export_sync_bundle_since(Some(&cursor))
+            .expect("incremental bundle");
+        assert_eq!(delta.semesters.len(), 1);
+        assert!(delta.courses.is_empty());
+        assert!(delta.events.is_empty());
         let summary = target.merge_sync_bundle(bundle).expect("merge bundle");
         assert!(summary.inserted > 0);
         assert_eq!(target.list_semesters().expect("list").len(), 1);
@@ -3798,8 +3865,20 @@ mod tests {
             .expect("token lookup")
             .is_some());
         database.touch_lan_peer("peer-1", "2026-11-29T00:00:00Z").expect("touch");
+        database
+            .set_lan_peer_cursor("peer-1", "2026-11-29T00:00:00Z")
+            .expect("cursor");
         let peers = database.list_lan_peers().expect("list peers");
         assert_eq!(peers[0].last_synced_at.as_deref(), Some("2026-11-29T00:00:00Z"));
+        assert_eq!(
+            database
+                .lan_peer_record("peer-1")
+                .expect("record")
+                .expect("peer")
+                .sync_cursor
+                .as_deref(),
+            Some("2026-11-29T00:00:00Z")
+        );
         database.delete_lan_peer("peer-1").expect("delete peer");
         assert!(database.list_lan_peers().expect("list").is_empty());
     }

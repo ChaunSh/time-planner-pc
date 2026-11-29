@@ -402,6 +402,7 @@ pub struct LanPeerRecord {
     pub cert_pem: Option<String>,
     pub paired_at: String,
     pub last_synced_at: Option<String>,
+    pub sync_cursor: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]

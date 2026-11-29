@@ -69,6 +69,7 @@ or isolated in native modules. Android must not contain email or AI execution co
 | `create_semester_date` | `CreateSemesterDateInput` | `SemesterDate` | Validates kind, range, title |
 | `delete_semester_date` | `dateId` | none | Removes one academic date |
 | `export_sync_bundle` | none | `SyncBundle` | Schedule-only snapshot + deletion tombstones |
+| `export_sync_bundle_since` | `cursor?` | `SyncBundle` | Only records newer than the cursor |
 | `merge_sync_bundle` | `SyncBundle` | `SyncMergeSummary` | Transactional LWW merge, preserves newer local changes |
 | `device_identity` / `set_device_name` | none / `name` | `DeviceIdentity` | Stable local device identity |
 | `start_lan_server` / `stop_lan_server` | none | `LanServerInfo` / none | HTTPS pairing server + one-time code |
@@ -105,7 +106,7 @@ Rules:
   `canvas-feed-synced` / `canvas-feed-sync-failed` events containing only non-secret data.
 - New commands must be added to `generate_handler!` and the capability model reviewed.
 
-## 4. Database v7
+## 4. Database v8
 
 Database path: Tauri `app_data_dir()/course_planner.sqlite3`.
 
@@ -136,7 +137,8 @@ Migration v6 adds `sync_deletions` and the schedule-only `SyncBundle` merge comm
 pairing/transport is layered on top and must never include email, credentials or raw AI data.
 Migration v7 adds `lan_peers`. The Windows HTTPS server uses a generated self-signed certificate,
 one-time pairing codes, full-fingerprint confirmation, hashed bearer tokens and certificate pinning;
-see [LAN_SYNC.md](LAN_SYNC.md).
+see [LAN_SYNC.md](LAN_SYNC.md). Migration v8 adds `lan_peers.sync_cursor`; sync requests carry a
+`since` cursor and clients apply a five-minute overlap before merging idempotently.
 
 Deleting a semester is explicit and confirmed. It removes the semester, its courses/sessions and its
 calendar events in one transaction, while Canvas deadlines remain global and unaffected.

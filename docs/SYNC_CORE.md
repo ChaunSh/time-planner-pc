@@ -24,9 +24,11 @@ Never included:
 ## Bundle
 
 `SyncBundle` carries the current schema version, generation time, entity arrays and deletion
-tombstones. The Tauri commands are:
+tombstones. `export_sync_bundle_since(cursor)` filters entities by RFC 3339 `updated_at` and
+tombstones by `deleted_at`. The Tauri commands are:
 
 - `export_sync_bundle`
+- `export_sync_bundle_since`
 - `merge_sync_bundle`
 
 Both operate only on the shared schedule database.

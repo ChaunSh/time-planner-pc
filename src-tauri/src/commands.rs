@@ -171,6 +171,14 @@ pub fn export_sync_bundle(db: State<'_, Database>) -> Result<SyncBundle, String>
 }
 
 #[tauri::command]
+pub fn export_sync_bundle_since(
+    db: State<'_, Database>,
+    cursor: Option<String>,
+) -> Result<SyncBundle, String> {
+    db.export_sync_bundle_since(cursor.as_deref())
+}
+
+#[tauri::command]
 pub fn merge_sync_bundle(
     db: State<'_, Database>,
     bundle: SyncBundle,

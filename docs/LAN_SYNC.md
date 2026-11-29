@@ -16,7 +16,11 @@
 - Endpoints:
   - `GET /info` — device ID/name, certificate and fingerprint (public).
   - `POST /pair` — code + client identity, returns token.
-  - `POST /sync` — bearer-authenticated `SyncBundle`; merges, returns the schedule bundle.
+  - `POST /sync?since=<cursor>` — bearer-authenticated incremental `SyncBundle`; merges, returns
+    changes after the cursor plus a new cursor.
+- Each paired device stores a `sync_cursor`. The client sends records changed since `cursor - 5min`
+  (clock-skew overlap) and stores the response bundle's `generatedAt` as the next cursor. The merge
+  is idempotent, so overlap is safe.
 - Body limit: 16 MiB.
 - The server exchanges only the schedule `SyncBundle`; email, credentials and raw AI data are not in
   the type or database path.
@@ -40,12 +44,14 @@ Settings → **LAN synchronization**:
 - Tauri client paired with a Python HTTPS peer only when the correct certificate fingerprint was
   supplied; a wrong fingerprint was rejected.
 - Tauri client sync imported the peer's schedule bundle.
+- `export_sync_bundle_since` returned only the semester updated after the cursor; an unchanged event
+  was not resent.
 - All test peers, semesters and tombstones were removed.
 
 ## Still required
 
 - Android secure token storage and server transport (currently Windows-only).
 - mDNS discovery and QR pairing.
-- Incremental cursor sync (current transport sends full schedule snapshots).
-- Explicit replay nonce and TLS mutual-device authentication.
+- Explicit replay nonce and mutual-device authentication.
 - Conflict-review UI.
+- Scheduled background sync.

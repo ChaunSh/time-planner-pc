@@ -2,7 +2,7 @@ use std::net::SocketAddr;
 use std::sync::Mutex;
 use std::time::Duration;
 
-use axum::extract::{DefaultBodyLimit, State};
+use axum::extract::{DefaultBodyLimit, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::routing::{get, post};
 use axum::{Json, Router};
@@ -64,6 +64,11 @@ struct PairRequest {
     code: String,
     device_id: String,
     device_name: String,
+}
+
+#[derive(Deserialize)]
+struct SyncQuery {
+    since: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -248,6 +253,7 @@ async fn pair_handler(
 
 async fn sync_handler(
     State(app): State<AppHandle>,
+    Query(query): Query<SyncQuery>,
     headers: HeaderMap,
     Json(bundle): Json<SyncBundle>,
 ) -> Result<Json<SyncEnvelope>, ApiError> {
@@ -266,8 +272,8 @@ async fn sync_handler(
         .merge_sync_bundle(bundle)
         .map_err(|_| api_error(StatusCode::BAD_REQUEST, "Sync bundle could not be merged"))?;
     let response = db
-        .export_sync_bundle()
-        .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "Cannot export schedule"))?;
+        .export_sync_bundle_since(query.since.as_deref())
+        .map_err(|error| api_error(StatusCode::BAD_REQUEST, &error))?;
     db.touch_lan_peer(&peer.id, &Utc::now().to_rfc3339())
         .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "Cannot record sync"))?;
     Ok(Json(SyncEnvelope {
@@ -456,7 +462,8 @@ pub async fn pair_remote(app: &AppHandle, input: PairLanInput) -> Result<LanPeer
     )
 }
 
-pub async fn sync_peer(app: &AppHandle, peer_id: &str) -> Result<LanSyncResult, String> {    let db = app.state::<Database>();
+pub async fn sync_peer(app: &AppHandle, peer_id: &str) -> Result<LanSyncResult, String> {
+    let db = app.state::<Database>();
     let peer = db
         .lan_peer_record(peer_id)?
         .ok_or_else(|| "Paired device not found".to_string())?;
@@ -473,10 +480,21 @@ pub async fn sync_peer(app: &AppHandle, peer_id: &str) -> Result<LanSyncResult, 
         .timeout(Duration::from_secs(45))
         .build()
         .map_err(|_| "Cannot initialize LAN sync client".to_string())?;
-    let bundle = db.export_sync_bundle()?;
-    let response: SyncEnvelope = client
+    let since = peer
+        .sync_cursor
+        .as_deref()
+        .and_then(|cursor| DateTime::parse_from_rfc3339(cursor).ok())
+        .map(|cursor| {
+            (cursor.with_timezone(&Utc) - chrono::Duration::minutes(5)).to_rfc3339()
+        });
+    let bundle = db.export_sync_bundle_since(since.as_deref())?;
+    let mut request = client
         .post(format!("https://{address}:{port}/sync"))
-        .bearer_auth(token)
+        .bearer_auth(token);
+    if let Some(since) = &since {
+        request = request.query(&[("since", since)]);
+    }
+    let response: SyncEnvelope = request
         .json(&bundle)
         .send()
         .await
@@ -486,9 +504,11 @@ pub async fn sync_peer(app: &AppHandle, peer_id: &str) -> Result<LanSyncResult, 
         .json()
         .await
         .map_err(|_| "Paired LAN device returned invalid sync data".to_string())?;
+    let next_cursor = response.bundle.generated_at.clone();
     let summary = db.merge_sync_bundle(response.bundle)?;
     let synced_at = Utc::now().to_rfc3339();
     db.touch_lan_peer(peer_id, &synced_at)?;
+    db.set_lan_peer_cursor(peer_id, &next_cursor)?;
     Ok(LanSyncResult {
         peer_id: peer_id.to_string(),
         synced_at,

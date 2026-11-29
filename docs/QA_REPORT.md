@@ -29,7 +29,7 @@ Details: [MIGRATION_TO_TAURI.md](MIGRATION_TO_TAURI.md).
 
 Rust tests cover:
 
-- Migration idempotency and all v7 tables.
+- Migration idempotency and all v8 tables.
 - Semester insert/list/dashboard counts.
 - Semester update, first-semester auto-activation, active switching, archive/unarchive and delete.
 - Teaching-week patterns: every week, odd, even, normalized custom ranges, and invalid inputs.
@@ -40,6 +40,7 @@ Rust tests cover:
 - Synchronization core: snapshot export/merge across two databases, idempotent same-timestamp merge,
   newer-local conflict preservation, event deletion tombstone and semester deletion tombstone.
 - LAN device identity stability and paired-peer/token-hash registry.
+- Incremental bundle export filters by cursor; unchanged entities are omitted.
 - LAN pairing requires the matching certificate fingerprint; the client recomputes SHA-256 from the
   certificate PEM and rejects both a wrong fingerprint and an advertised-fingerprint mismatch.
 - Manual course creation with multiple sessions, transactional update, delete, and time/weekday validation.
@@ -136,6 +137,8 @@ Verification after the fix:
   schedule bundle. All test peers and data were removed.
 - The Settings LAN card rendered device name, server status, addresses, port, full fingerprint,
   pairing code, peer list and sync controls.
+- Incremental sync was verified through the running Tauri app: after a full bundle, updating one
+  semester produced a delta containing only that semester; the unchanged event was not resent.
 
 **Status: Windows build + interactive runtime = verified on this host.**
 
