@@ -18,9 +18,9 @@ Details: [MIGRATION_TO_TAURI.md](MIGRATION_TO_TAURI.md).
 | Check | Command | Result |
 |---|---|---|
 | TypeScript type check | `npm run build` (`tsc`) | Pass |
-| Vite production bundle | `npm run build` | Pass, 51 modules |
+| Vite production bundle | `npm run build` | Pass, 52 modules |
 | Rust compile | `cargo check` | Pass |
-| Rust tests | `cargo test` | 27 passed, 0 failed |
+| Rust tests | `cargo test` | 28 passed, 0 failed |
 | Android debug build | `tauri android build -d --apk --target aarch64` | Pass |
 | Android release build | `tauri android build --apk --target aarch64` | Pass |
 | Android signature verification | `apksigner verify --verbose` | v2 and v3 verified |
@@ -29,7 +29,7 @@ Details: [MIGRATION_TO_TAURI.md](MIGRATION_TO_TAURI.md).
 
 Rust tests cover:
 
-- Migration idempotency and all v6 tables.
+- Migration idempotency and all v7 tables.
 - Semester insert/list/dashboard counts.
 - Semester update, first-semester auto-activation, active switching, archive/unarchive and delete.
 - Teaching-week patterns: every week, odd, even, normalized custom ranges, and invalid inputs.
@@ -39,6 +39,9 @@ Rust tests cover:
 - Academic dates: holiday/exam creation, list, invalid range rejection, delete.
 - Synchronization core: snapshot export/merge across two databases, idempotent same-timestamp merge,
   newer-local conflict preservation, event deletion tombstone and semester deletion tombstone.
+- LAN device identity stability and paired-peer/token-hash registry.
+- LAN pairing requires the matching certificate fingerprint; a wrong fingerprint is rejected before
+  the pairing code is submitted.
 - Manual course creation with multiple sessions, transactional update, delete, and time/weekday validation.
 - Invalid date range and duplicate semester rejection.
 - SIS single course / multiple courses / multiple sections.
@@ -127,6 +130,12 @@ Verification after the fix:
 - Sync bundle commands were verified through the running Tauri app: export contained the schedule
   arrays and no private data; merging the same snapshot was idempotent; deleting a semester produced
   a tombstone. Test data was removed.
+- LAN transport was verified in both directions: a Python TLS peer completed `/info`, one-time-code
+  `/pair` and bearer `/sync` against the Tauri server; the Tauri client paired with a Python HTTPS
+  peer only with the correct fingerprint, rejected a wrong fingerprint, and imported the peer's
+  schedule bundle. All test peers and data were removed.
+- The Settings LAN card rendered device name, server status, addresses, port, full fingerprint,
+  pairing code, peer list and sync controls.
 
 **Status: Windows build + interactive runtime = verified on this host.**
 

@@ -14,7 +14,12 @@ import type {
   CreateSemesterDateInput,
   CreateSemesterInput,
   DashboardState,
+  DeviceIdentity,
   ImportSummary,
+  LanPeer,
+  LanServerInfo,
+  LanSyncResult,
+  PairLanInput,
   ScheduleException,
   Semester,
   SemesterDate,
@@ -63,6 +68,19 @@ export const api = {
     invoke<SemesterDate>("create_semester_date", { input }),
   deleteSemesterDate: (dateId: string) =>
     invoke<void>("delete_semester_date", { dateId }),
+  deviceIdentity: () => invoke<DeviceIdentity>("device_identity"),
+  setDeviceName: (name: string) =>
+    invoke<DeviceIdentity>("set_device_name", { name }),
+  listLanPeers: () => invoke<LanPeer[]>("list_lan_peers"),
+  startLanServer: () => invoke<LanServerInfo>("start_lan_server"),
+  stopLanServer: () => invoke<void>("stop_lan_server"),
+  lanServerStatus: () => invoke<LanServerInfo | null>("lan_server_status"),
+  pairLanDevice: (input: PairLanInput) =>
+    invoke<LanPeer>("pair_lan_device", { input }),
+  syncLanPeer: (peerId: string) =>
+    invoke<LanSyncResult>("sync_lan_peer", { peerId }),
+  removeLanPeer: (peerId: string) =>
+    invoke<void>("remove_lan_peer", { peerId }),
   importSisCourses: (semesterId: string, courses: SisCourse[]) =>
     invoke<ImportSummary>("import_sis_courses", {
       input: { semesterId, courses },

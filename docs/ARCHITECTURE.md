@@ -70,6 +70,12 @@ or isolated in native modules. Android must not contain email or AI execution co
 | `delete_semester_date` | `dateId` | none | Removes one academic date |
 | `export_sync_bundle` | none | `SyncBundle` | Schedule-only snapshot + deletion tombstones |
 | `merge_sync_bundle` | `SyncBundle` | `SyncMergeSummary` | Transactional LWW merge, preserves newer local changes |
+| `device_identity` / `set_device_name` | none / `name` | `DeviceIdentity` | Stable local device identity |
+| `start_lan_server` / `stop_lan_server` | none | `LanServerInfo` / none | HTTPS pairing server + one-time code |
+| `lan_server_status` | none | `LanServerInfo?` | Running server status for UI |
+| `list_lan_peers` / `remove_lan_peer` | none / `peerId` | `LanPeer[]` / none | Paired devices |
+| `pair_lan_device` | `PairLanInput` | `LanPeer` | Fingerprint check + pairing code |
+| `sync_lan_peer` | `peerId` | `LanSyncResult` | Pinned-certificate bearer sync |
 | `parse_sis_text_command` | `text` | `SisParseResult` | Pure parser; never writes to SQLite |
 | `import_sis_courses` | `{ semesterId, courses }` | `ImportSummary` | Explicit user-confirmed import; duplicate codes skipped |
 | `list_events` | `semesterId?` | `CalendarEvent[]` | Calendar events for one semester or all |
@@ -99,7 +105,7 @@ Rules:
   `canvas-feed-synced` / `canvas-feed-sync-failed` events containing only non-secret data.
 - New commands must be added to `generate_handler!` and the capability model reviewed.
 
-## 4. Database v6
+## 4. Database v7
 
 Database path: Tauri `app_data_dir()/course_planner.sqlite3`.
 
@@ -112,6 +118,7 @@ Database path: Tauri `app_data_dir()/course_planner.sqlite3`.
 | `schedule_exceptions` | Per-occurrence cancellation, move or make-up; original rule untouched |
 | `semester_dates` | Holidays, special teaching days, exam periods and academic dates |
 | `sync_deletions` | Tombstones for deleted synchronized entities |
+| `lan_peers` | Paired device identity, certificate, address and token hash |
 | `calendar_events` | Personal/confirmed events and completion state |
 | `canvas_deadlines` | Canvas feed deadlines and manual submission state |
 | `app_settings` | Key/value preferences, active semester |
@@ -127,6 +134,9 @@ Migration v5 adds `semester_dates`; holidays suppress recurring course occurrenc
 date is also a special teaching day, and academic date ranges render as all-day calendar items.
 Migration v6 adds `sync_deletions` and the schedule-only `SyncBundle` merge commands. Network
 pairing/transport is layered on top and must never include email, credentials or raw AI data.
+Migration v7 adds `lan_peers`. The Windows HTTPS server uses a generated self-signed certificate,
+one-time pairing codes, full-fingerprint confirmation, hashed bearer tokens and certificate pinning;
+see [LAN_SYNC.md](LAN_SYNC.md).
 
 Deleting a semester is explicit and confirmed. It removes the semester, its courses/sessions and its
 calendar events in one transaction, while Canvas deadlines remain global and unaffected.

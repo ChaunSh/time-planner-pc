@@ -4,6 +4,7 @@ mod models;
 mod services;
 
 use database::Database;
+use services::lan::LanRuntime;
 use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -14,6 +15,7 @@ pub fn run() {
                 Box::new(std::io::Error::other(error)) as Box<dyn std::error::Error>
             })?;
             app.manage(database);
+            app.manage(LanRuntime::default());
 
             let builder =
                 WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
@@ -50,6 +52,15 @@ pub fn run() {
             commands::delete_semester_date,
             commands::export_sync_bundle,
             commands::merge_sync_bundle,
+            commands::device_identity,
+            commands::set_device_name,
+            commands::list_lan_peers,
+            commands::start_lan_server,
+            commands::stop_lan_server,
+            commands::lan_server_status,
+            commands::pair_lan_device,
+            commands::sync_lan_peer,
+            commands::remove_lan_peer,
             commands::import_sis_courses,
             commands::list_events,
             commands::create_event,

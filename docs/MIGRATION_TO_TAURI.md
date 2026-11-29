@@ -77,7 +77,7 @@ No migration is required because no prior Course Planner database exists. The ne
 %APPDATA%\com.courseplanner.desktop\course_planner.sqlite3
 ```
 
-That path is resolved by Tauri, not hardcoded in the frontend. The SQLite schema is versioned with `schema_migrations`; v6 currently contains:
+That path is resolved by Tauri, not hardcoded in the frontend. The SQLite schema is versioned with `schema_migrations`; v7 currently contains:
 
 - `semesters`
 - `courses`
@@ -85,6 +85,7 @@ That path is resolved by Tauri, not hardcoded in the frontend. The SQLite schema
 - `schedule_exceptions`
 - `semester_dates`
 - `sync_deletions`
+- `lan_peers`
 - `calendar_events`
 - `canvas_deadlines`
 - `app_settings`
@@ -123,7 +124,7 @@ If a legacy Course Planner database is discovered later, the migration procedure
 
 - Windows release executable and NSIS installer generated successfully.
 - Android aarch64 debug APK and signed release APK generated; APK v2/v3 signature verified.
-- Rust tests: 27 passed (schema migrations, semester lifecycle, course/session CRUD, teaching-week patterns, schedule exceptions, academic dates, event CRUD, Canvas persistence, sync merge/tombstones, SIS/ICS parsers, feed URL validation, Windows Credential Manager).
+- Rust tests: 28 passed (schema migrations, semester lifecycle, course/session CRUD, teaching-week patterns, schedule exceptions, academic dates, event CRUD, Canvas persistence, sync merge/tombstones, LAN identity registry, SIS/ICS parsers, feed URL validation, Windows Credential Manager).
 - Windows interactive runtime verified: React UI renders and SQLite is created. An earlier
   `0x8000FFFF`/`Access denied` startup failure was caused by the workspace/exe being labelled
   **Low integrity** by sandbox ACL provisioning; restoring Medium integrity fixed it. See
@@ -142,7 +143,7 @@ If a legacy Course Planner database is discovered later, the migration procedure
 | 7 | Port SIS parser to Rust with fixtures and tests | Parser + preview/import done; all fixtures passing |
 | 8 | Calendar day/week/month/agenda views | Four views + event create/edit/details/delete implemented; course sessions and Canvas deadlines projected into all views |
 | 9 | Canvas ICS import and deadline state | ICS parser, UID upsert, cancellation and submission preservation implemented; deadlines projected into all calendar views; Windows feed URL secure storage and automatic refresh implemented |
-| 10 | LAN pairing and incremental sync | Schedule-only sync bundle, LWW merge, conflicts and deletion tombstones implemented; pairing/TLS transport pending |
+| 10 | LAN pairing and incremental sync | Windows HTTPS pairing (fingerprint + code), hashed bearer tokens, certificate pinning, schedule snapshot sync, LWW merge and tombstones implemented; Android transport, mDNS/QR and incremental cursors pending |
 | 11 | Windows email sidecar, AI, retention | Planned |
 | 12 | Windows widget and Android AppWidget | Planned |
 

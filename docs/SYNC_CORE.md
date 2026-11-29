@@ -57,11 +57,13 @@ Both operate only on the shared schedule database.
 - Event deletion and semester deletion tombstones propagated; target rows were removed.
 - A newer local semester name survived an older remote bundle.
 
-## Still required for LAN acceptance
+## Still required for the full LAN acceptance
 
-1. Device identity and local discovery.
-2. Pairing with explicit user confirmation on both devices.
-3. TLS transport and certificate pinning.
-4. Session authentication, replay protection and input validation.
-5. UI for pairing, sync status and retry.
-6. Incremental cursor and scheduled sync.
+1. Android secure token storage and server transport.
+2. mDNS discovery and QR-code pairing.
+3. Incremental cursor sync rather than full snapshots.
+4. Explicit replay nonce and mutual-device authentication.
+5. Conflict-review UI.
+
+Windows manual-IP pairing, certificate pinning, bearer sessions and HTTPS transport are documented in
+[LAN_SYNC.md](LAN_SYNC.md).

@@ -10,10 +10,10 @@ use uuid::Uuid;
 use crate::models::{
     CalendarEvent, CanvasDeadline, CanvasImportSummary, ClassSession, Course, CourseSessionInput,
     CourseWriteInput, CreateCourseInput, CreateEventInput, CreateScheduleExceptionInput,
-    CreateSemesterDateInput, CreateSemesterInput, DashboardState, EntityCounts, ImportSummary,
-    ScheduleException, Semester, SemesterDate, SyncBundle, SyncCourse, SyncDeadline, SyncDeletion,
-    SyncEvent, SyncMergeSummary, SyncSession, UpdateCourseInput, UpdateEventInput,
-    UpdateSemesterInput,
+    CreateSemesterDateInput, CreateSemesterInput, DashboardState, DeviceIdentity, EntityCounts,
+    ImportSummary, LanPeer, LanPeerRecord, ScheduleException, Semester, SemesterDate, SyncBundle,
+    SyncCourse, SyncDeadline, SyncDeletion, SyncEvent, SyncMergeSummary, SyncSession,
+    UpdateCourseInput, UpdateEventInput, UpdateSemesterInput,
 };
 use crate::services::canvas::parse_canvas_ics;
 use crate::services::sis::SisCourse;
@@ -152,6 +152,18 @@ CREATE TABLE sync_deletions (
     PRIMARY KEY (entity_type, entity_id)
 );
 CREATE INDEX idx_sync_deletions_deleted ON sync_deletions(deleted_at);
+"#, r#"
+CREATE TABLE lan_peers (
+    id TEXT PRIMARY KEY NOT NULL,
+    name TEXT NOT NULL,
+    fingerprint TEXT NOT NULL,
+    token_hash TEXT,
+    address TEXT,
+    port INTEGER,
+    cert_pem TEXT,
+    paired_at TEXT NOT NULL,
+    last_synced_at TEXT
+);
 "#];
 
 pub struct Database {
@@ -228,6 +240,211 @@ impl Database {
             .map_err(|_| "Local database lock is unavailable".to_string())?;
         conn.execute("DELETE FROM app_settings WHERE key = ?1", params![key])
             .map_err(|error| format!("Cannot remove application setting: {error}"))?;
+        Ok(())
+    }
+
+    pub fn device_identity(&self) -> Result<DeviceIdentity, String> {
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| "Local database lock is unavailable".to_string())?;
+        let mut id = conn
+            .query_row(
+                "SELECT value FROM app_settings WHERE key = 'device_id'",
+                [],
+                |row| row.get::<_, String>(0),
+            )
+            .optional()
+            .map_err(|error| format!("Cannot read device identity: {error}"))?;
+        let mut name = conn
+            .query_row(
+                "SELECT value FROM app_settings WHERE key = 'device_name'",
+                [],
+                |row| row.get::<_, String>(0),
+            )
+            .optional()
+            .map_err(|error| format!("Cannot read device name: {error}"))?;
+        let now = Utc::now().to_rfc3339();
+        if id.is_none() {
+            let generated = Uuid::new_v4().to_string();
+            conn.execute(
+                "INSERT INTO app_settings (key, value, updated_at) VALUES ('device_id', ?1, ?2)
+                 ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
+                params![&generated, &now],
+            )
+            .map_err(|error| format!("Cannot store device identity: {error}"))?;
+            id = Some(generated);
+        }
+        if name.is_none() {
+            let generated = std::env::var("COMPUTERNAME")
+                .ok()
+                .filter(|value| !value.trim().is_empty())
+                .unwrap_or_else(|| "Course Planner".to_string());
+            conn.execute(
+                "INSERT INTO app_settings (key, value, updated_at) VALUES ('device_name', ?1, ?2)
+                 ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
+                params![&generated, &now],
+            )
+            .map_err(|error| format!("Cannot store device name: {error}"))?;
+            name = Some(generated);
+        }
+        Ok(DeviceIdentity {
+            id: id.unwrap_or_default(),
+            name: name.unwrap_or_else(|| "Course Planner".to_string()),
+        })
+    }
+
+    pub fn set_device_name(&self, name: &str) -> Result<DeviceIdentity, String> {
+        let name = name.trim();
+        if name.is_empty() || name.chars().count() > 80 {
+            return Err("Device name must be between 1 and 80 characters".to_string());
+        }
+        self.set_setting("device_name", name)?;
+        self.device_identity()
+    }
+
+    pub fn list_lan_peers(&self) -> Result<Vec<LanPeer>, String> {
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| "Local database lock is unavailable".to_string())?;
+        let mut statement = conn
+            .prepare(
+                "SELECT id, name, fingerprint, address, port, paired_at, last_synced_at
+                 FROM lan_peers ORDER BY paired_at DESC",
+            )
+            .map_err(|error| format!("Cannot prepare LAN peers: {error}"))?;
+        statement
+            .query_map([], |row| {
+                Ok(LanPeer {
+                    id: row.get(0)?,
+                    name: row.get(1)?,
+                    fingerprint: row.get(2)?,
+                    address: row.get(3)?,
+                    port: row.get(4)?,
+                    paired_at: row.get(5)?,
+                    last_synced_at: row.get(6)?,
+                })
+            })
+            .map_err(|error| format!("Cannot read LAN peers: {error}"))?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|error| format!("Cannot decode LAN peers: {error}"))
+    }
+
+    pub fn lan_peer_record(&self, peer_id: &str) -> Result<Option<LanPeerRecord>, String> {
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| "Local database lock is unavailable".to_string())?;
+        conn.query_row(
+            "SELECT id, name, fingerprint, token_hash, address, port, cert_pem, paired_at,
+                    last_synced_at
+             FROM lan_peers WHERE id = ?1",
+            params![peer_id],
+            |row| {
+                Ok(LanPeerRecord {
+                    id: row.get(0)?,
+                    name: row.get(1)?,
+                    fingerprint: row.get(2)?,
+                    token_hash: row.get(3)?,
+                    address: row.get(4)?,
+                    port: row.get(5)?,
+                    cert_pem: row.get(6)?,
+                    paired_at: row.get(7)?,
+                    last_synced_at: row.get(8)?,
+                })
+            },
+        )
+        .optional()
+        .map_err(|error| format!("Cannot read LAN peer: {error}"))
+    }
+
+    pub fn peer_by_token_hash(&self, token_hash: &str) -> Result<Option<LanPeer>, String> {
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| "Local database lock is unavailable".to_string())?;
+        conn.query_row(
+            "SELECT id, name, fingerprint, address, port, paired_at, last_synced_at
+             FROM lan_peers WHERE token_hash = ?1",
+            params![token_hash],
+            |row| {
+                Ok(LanPeer {
+                    id: row.get(0)?,
+                    name: row.get(1)?,
+                    fingerprint: row.get(2)?,
+                    address: row.get(3)?,
+                    port: row.get(4)?,
+                    paired_at: row.get(5)?,
+                    last_synced_at: row.get(6)?,
+                })
+            },
+        )
+        .optional()
+        .map_err(|error| format!("Cannot read paired peer: {error}"))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn upsert_lan_peer(
+        &self,
+        peer_id: &str,
+        name: &str,
+        fingerprint: &str,
+        token_hash: Option<&str>,
+        address: Option<&str>,
+        port: Option<i64>,
+        cert_pem: Option<&str>,
+    ) -> Result<LanPeer, String> {
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| "Local database lock is unavailable".to_string())?;
+        let now = Utc::now().to_rfc3339();
+        conn.execute(
+            "INSERT INTO lan_peers
+                (id, name, fingerprint, token_hash, address, port, cert_pem, paired_at, last_synced_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, NULL)
+             ON CONFLICT(id) DO UPDATE SET
+                name = excluded.name,
+                fingerprint = excluded.fingerprint,
+                token_hash = COALESCE(excluded.token_hash, lan_peers.token_hash),
+                address = COALESCE(excluded.address, lan_peers.address),
+                port = COALESCE(excluded.port, lan_peers.port),
+                cert_pem = COALESCE(excluded.cert_pem, lan_peers.cert_pem)",
+            params![peer_id, name, fingerprint, token_hash, address, port, cert_pem, now],
+        )
+        .map_err(|error| format!("Cannot store LAN peer: {error}"))?;
+        Ok(LanPeer {
+            id: peer_id.to_string(),
+            name: name.to_string(),
+            fingerprint: fingerprint.to_string(),
+            address: address.map(str::to_string),
+            port,
+            paired_at: now,
+            last_synced_at: None,
+        })
+    }
+
+    pub fn touch_lan_peer(&self, peer_id: &str, synced_at: &str) -> Result<(), String> {
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| "Local database lock is unavailable".to_string())?;
+        conn.execute(
+            "UPDATE lan_peers SET last_synced_at = ?1 WHERE id = ?2",
+            params![synced_at, peer_id],
+        )
+        .map_err(|error| format!("Cannot update LAN peer sync time: {error}"))?;
+        Ok(())
+    }
+
+    pub fn delete_lan_peer(&self, peer_id: &str) -> Result<(), String> {
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| "Local database lock is unavailable".to_string())?;
+        conn.execute("DELETE FROM lan_peers WHERE id = ?1", params![peer_id])
+            .map_err(|error| format!("Cannot remove LAN peer: {error}"))?;
         Ok(())
     }
 
@@ -2876,7 +3093,7 @@ mod tests {
         migrate(&mut conn).expect("second migration");
 
         let version = current_schema_version(&conn).expect("read schema version");
-        assert_eq!(version, 6);
+        assert_eq!(version, 7);
 
         for table in [
             "semesters",
@@ -2888,6 +3105,7 @@ mod tests {
             "schedule_exceptions",
             "semester_dates",
             "sync_deletions",
+            "lan_peers",
         ] {
             let exists: i64 = conn
                 .query_row(
@@ -2919,7 +3137,7 @@ mod tests {
         assert!(!semesters[0].is_archived);
 
         let dashboard = database.dashboard().expect("read dashboard");
-        assert_eq!(dashboard.schema_version, 6);
+        assert_eq!(dashboard.schema_version, 7);
         assert_eq!(dashboard.counts.semesters, 1);
         assert_eq!(dashboard.counts.courses, 0);
         assert_eq!(dashboard.semesters.len(), 1);
@@ -3551,6 +3769,39 @@ mod tests {
             target.list_semesters().expect("list")[0].name,
             "Local newer name"
         );
+    }
+
+    #[test]
+    fn lan_identity_and_peer_registry_round_trip() {
+        let database = test_database();
+        let first = database.device_identity().expect("identity");
+        let second = database.device_identity().expect("stable identity");
+        assert_eq!(first.id, second.id);
+        assert_eq!(first.name, second.name);
+
+        database
+            .upsert_lan_peer(
+                "peer-1",
+                "Phone",
+                "fingerprint",
+                Some("token-hash"),
+                None,
+                None,
+                None,
+            )
+            .expect("upsert peer");
+        let peers = database.list_lan_peers().expect("list peers");
+        assert_eq!(peers.len(), 1);
+        assert_eq!(peers[0].name, "Phone");
+        assert!(database
+            .peer_by_token_hash("token-hash")
+            .expect("token lookup")
+            .is_some());
+        database.touch_lan_peer("peer-1", "2026-11-29T00:00:00Z").expect("touch");
+        let peers = database.list_lan_peers().expect("list peers");
+        assert_eq!(peers[0].last_synced_at.as_deref(), Some("2026-11-29T00:00:00Z"));
+        database.delete_lan_peer("peer-1").expect("delete peer");
+        assert!(database.list_lan_peers().expect("list").is_empty());
     }
 
     #[test]

@@ -42,8 +42,10 @@ Cross-platform academic calendar and productivity application for **Windows** an
   rule is never rewritten, and exceptions survive edits to retained class sessions.
 - Semester holidays, special teaching days, exam periods and academic dates; holidays suppress
   recurring classes unless overridden by a special teaching day.
-- Schedule-only LAN synchronization core: versioned snapshots, transactional last-write-wins merge,
-  conflict reporting and deletion tombstones. Pairing/TLS transport remains in progress.
+- Schedule-only LAN synchronization: versioned snapshots, transactional last-write-wins merge,
+  conflict reporting and deletion tombstones.
+- Windows LAN pairing over HTTPS: one-time codes, certificate fingerprint confirmation, hashed
+  bearer tokens, certificate pinning and manual peer address.
 - SIS import preview and confirmation; imported courses/sessions are persisted to SQLite.
 - Canvas Calendar Feed (ICS) parsing with UTC/IANA time zones, all-day dates, UID dedupe and
   cancellation handling.
@@ -101,7 +103,7 @@ permissions.
 See [docs/QA_REPORT.md](docs/QA_REPORT.md) for the full report and known limitations.
 
 - Frontend TypeScript/Vite production build: **pass**
-- Rust `cargo check` and 27 tests: **pass**
+- Rust `cargo check` and 28 tests: **pass**
 - Windows release exe: **built and verified** (Tauri 2.13, React UI, SQLite, Canvas feed)
 - Windows installer: **not regenerated** while the overall target is in progress
 - Windows startup caveat: workspace integrity must be Medium; use
@@ -129,5 +131,6 @@ docs/                 Architecture, migration plan, toolchain and QA docs
 - [Schedule exceptions](docs/SCHEDULE_EXCEPTIONS.md)
 - [Academic dates and holidays](docs/ACADEMIC_DATES.md)
 - [Synchronization core](docs/SYNC_CORE.md)
+- [LAN pairing and synchronization](docs/LAN_SYNC.md)
 - [QA report](docs/QA_REPORT.md)
 - [Historical Flutter toolchain note](docs/TOOLCHAIN.md) — superseded

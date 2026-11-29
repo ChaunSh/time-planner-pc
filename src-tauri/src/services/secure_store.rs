@@ -57,6 +57,51 @@ pub fn clear_canvas_feed_url() -> Result<(), String> {
     Ok(())
 }
 
+#[cfg(target_os = "windows")]
+pub fn set_named_secret(name: &str, value: &str) -> Result<(), String> {
+    let entry = keyring::Entry::new("Course Planner LAN", name)
+        .map_err(|_| "Windows secure storage is unavailable".to_string())?;
+    entry
+        .set_password(value)
+        .map_err(|_| "Windows secure storage rejected the LAN credential".to_string())
+}
+
+#[cfg(target_os = "windows")]
+pub fn get_named_secret(name: &str) -> Result<Option<String>, String> {
+    let entry = keyring::Entry::new("Course Planner LAN", name)
+        .map_err(|_| "Windows secure storage is unavailable".to_string())?;
+    match entry.get_password() {
+        Ok(value) => Ok(Some(value)),
+        Err(keyring::Error::NoEntry) => Ok(None),
+        Err(_) => Err("Cannot read the LAN credential from Windows secure storage".to_string()),
+    }
+}
+
+#[cfg(target_os = "windows")]
+pub fn delete_named_secret(name: &str) -> Result<(), String> {
+    let entry = keyring::Entry::new("Course Planner LAN", name)
+        .map_err(|_| "Windows secure storage is unavailable".to_string())?;
+    match entry.delete_credential() {
+        Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+        Err(_) => Err("Cannot remove the LAN credential from Windows secure storage".to_string()),
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn set_named_secret(_name: &str, _value: &str) -> Result<(), String> {
+    Err("LAN secure storage is currently available on Windows only".to_string())
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn get_named_secret(_name: &str) -> Result<Option<String>, String> {
+    Ok(None)
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn delete_named_secret(_name: &str) -> Result<(), String> {
+    Ok(())
+}
+
 #[cfg(all(test, target_os = "windows"))]
 mod tests {
     #[test]

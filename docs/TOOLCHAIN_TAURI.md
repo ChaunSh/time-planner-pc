@@ -19,6 +19,8 @@
 | SQLite | `rusqlite` 0.43 with bundled SQLite |
 | HTTP | `reqwest` 0.12 with rustls (Canvas ICS fetch) |
 | Windows secret storage | `keyring` 3 with `windows-native` (Credential Manager) |
+| LAN HTTPS | `axum` 0.8, `axum-server` 0.9 (rustls), `rcgen` 0.14 |
+| Hashing/network info | `sha2` 0.11, `hex` 0.4, `local-ip-address` 0.6 |
 | Windows C++ | Visual Studio Build Tools 2022 17.14, Windows SDK 10.0.26100 |
 | Android SDK | API 36, build-tools 36.0.0 |
 | Android NDK | 28.2.13676358 |

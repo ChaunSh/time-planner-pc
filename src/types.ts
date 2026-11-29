@@ -98,6 +98,50 @@ export interface CreateSemesterDateInput {
   notes?: string | null;
 }
 
+export interface DeviceIdentity {
+  id: string;
+  name: string;
+}
+
+export interface LanServerInfo {
+  deviceId: string;
+  deviceName: string;
+  port: number;
+  addresses: string[];
+  fingerprint: string;
+  pairingCode: string;
+  expiresAt: string;
+}
+
+export interface LanPeer {
+  id: string;
+  name: string;
+  fingerprint: string;
+  address?: string | null;
+  port?: number | null;
+  pairedAt: string;
+  lastSyncedAt?: string | null;
+}
+
+export interface PairLanInput {
+  address: string;
+  port: number;
+  code: string;
+  fingerprint: string;
+}
+
+export interface LanSyncResult {
+  peerId: string;
+  syncedAt: string;
+  summary: {
+    inserted: number;
+    updated: number;
+    skipped: number;
+    deleted: number;
+    conflicts: string[];
+  };
+}
+
 export interface EntityCounts {
   semesters: number;
   courses: number;

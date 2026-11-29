@@ -1325,6 +1325,118 @@
   font-weight: 600;
 }
 
+/* LAN synchronization */
+.lan-device-row,
+.lan-pair-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.lan-device-row .field,
+.lan-pair-form .field {
+  flex: 1 1 180px;
+}
+
+.lan-server-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--surface-container-low) 78%, transparent);
+}
+
+.lan-server-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.lan-server-grid div {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.lan-server-grid span {
+  color: var(--on-surface-variant);
+  font-size: 10px;
+}
+
+.lan-server-grid strong,
+.lan-server-grid code {
+  overflow: hidden;
+  font-size: 11px;
+  text-overflow: ellipsis;
+}
+
+.lan-fingerprint {
+  overflow-wrap: anywhere;
+  font-size: 10px !important;
+}
+
+.lan-pairing-code {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  color: var(--on-surface-variant);
+  font-size: 11px;
+}
+
+.lan-pairing-code strong {
+  color: var(--primary);
+  font-size: 24px;
+  letter-spacing: 0.18em;
+}
+
+.lan-pairing-code small {
+  flex-basis: 100%;
+  opacity: 0.75;
+}
+
+.lan-peer-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 14px;
+}
+
+.lan-peer-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-container-low);
+}
+
+.lan-peer-row > div {
+  min-width: 0;
+  flex: 1;
+}
+
+.lan-peer-row strong {
+  font-size: 12px;
+}
+
+.lan-peer-row p {
+  margin-top: 2px;
+  color: var(--on-surface-variant);
+  font-size: 10px;
+}
+
+@media (max-width: 700px) {
+  .lan-server-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 .feature-strip {
   display: grid;
   grid-template-columns: repeat(3, 1fr);

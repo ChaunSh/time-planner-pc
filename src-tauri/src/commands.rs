@@ -5,12 +5,14 @@ use crate::database::Database;
 use crate::models::{
     AppInfo, CalendarEvent, CanvasDeadline, CanvasFeedStatus, CanvasFeedSyncResult,
     CanvasImportSummary, Course, CreateCourseInput, CreateEventInput, CreateScheduleExceptionInput,
-    CreateSemesterDateInput, CreateSemesterInput, DashboardState, ImportSummary,
-    ScheduleException, Semester, SemesterDate, SyncBundle, SyncMergeSummary, UpdateCourseInput,
-    UpdateEventInput, UpdateSemesterInput,
+    CreateSemesterDateInput, CreateSemesterInput, DashboardState, DeviceIdentity, ImportSummary,
+    LanPeer, LanServerInfo, LanSyncResult, PairLanInput, ScheduleException, Semester, SemesterDate,
+    SyncBundle, SyncMergeSummary, UpdateCourseInput, UpdateEventInput, UpdateSemesterInput,
 };
 use crate::services::canvas::{parse_canvas_ics, CanvasParseResult};
 use crate::services::canvas_feed;
+use crate::services::lan::LanRuntime;
+use crate::services::secure_store;
 use crate::services::sis::{parse_sis_text, SisCourse, SisParseResult};
 
 #[derive(Debug, Deserialize)]
@@ -174,6 +176,69 @@ pub fn merge_sync_bundle(
     bundle: SyncBundle,
 ) -> Result<SyncMergeSummary, String> {
     db.merge_sync_bundle(bundle)
+}
+
+#[tauri::command]
+pub fn device_identity(db: State<'_, Database>) -> Result<DeviceIdentity, String> {
+    db.device_identity()
+}
+
+#[tauri::command]
+pub fn set_device_name(
+    db: State<'_, Database>,
+    name: String,
+) -> Result<DeviceIdentity, String> {
+    db.set_device_name(&name)
+}
+
+#[tauri::command]
+pub fn list_lan_peers(db: State<'_, Database>) -> Result<Vec<LanPeer>, String> {
+    db.list_lan_peers()
+}
+
+#[tauri::command]
+pub async fn start_lan_server(
+    app: AppHandle,
+    runtime: State<'_, LanRuntime>,
+) -> Result<LanServerInfo, String> {
+    crate::services::lan::start_server(app, &runtime).await
+}
+
+#[tauri::command]
+pub fn stop_lan_server(runtime: State<'_, LanRuntime>) {
+    crate::services::lan::stop_server(&runtime);
+}
+
+#[tauri::command]
+pub fn lan_server_status(
+    runtime: State<'_, LanRuntime>,
+) -> Result<Option<LanServerInfo>, String> {
+    crate::services::lan::server_status(&runtime)
+}
+
+#[tauri::command]
+pub async fn pair_lan_device(
+    app: AppHandle,
+    input: PairLanInput,
+) -> Result<LanPeer, String> {
+    crate::services::lan::pair_remote(&app, input).await
+}
+
+#[tauri::command]
+pub async fn sync_lan_peer(
+    app: AppHandle,
+    peer_id: String,
+) -> Result<LanSyncResult, String> {
+    crate::services::lan::sync_peer(&app, &peer_id).await
+}
+
+#[tauri::command]
+pub fn remove_lan_peer(
+    db: State<'_, Database>,
+    peer_id: String,
+) -> Result<(), String> {
+    secure_store::delete_named_secret(&format!("peer-token-{peer_id}"))?;
+    db.delete_lan_peer(&peer_id)
 }
 
 #[tauri::command]

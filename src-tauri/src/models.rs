@@ -342,6 +342,68 @@ pub struct SyncMergeSummary {
     pub conflicts: Vec<String>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeviceIdentity {
+    pub id: String,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LanServerInfo {
+    pub device_id: String,
+    pub device_name: String,
+    pub port: u16,
+    pub addresses: Vec<String>,
+    pub fingerprint: String,
+    pub pairing_code: String,
+    pub expires_at: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LanPeer {
+    pub id: String,
+    pub name: String,
+    pub fingerprint: String,
+    pub address: Option<String>,
+    pub port: Option<i64>,
+    pub paired_at: String,
+    pub last_synced_at: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PairLanInput {
+    pub address: String,
+    pub port: u16,
+    pub code: String,
+    pub fingerprint: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LanSyncResult {
+    pub peer_id: String,
+    pub synced_at: String,
+    pub summary: SyncMergeSummary,
+}
+
+#[derive(Debug, Clone)]
+#[allow(dead_code)]
+pub struct LanPeerRecord {
+    pub id: String,
+    pub name: String,
+    pub fingerprint: String,
+    pub token_hash: Option<String>,
+    pub address: Option<String>,
+    pub port: Option<i64>,
+    pub cert_pem: Option<String>,
+    pub paired_at: String,
+    pub last_synced_at: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ImportSummary {
