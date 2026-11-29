@@ -46,6 +46,11 @@ npm run tauri android build -- --apk
   `libcourse_planner_lib.so`; this is not an APK.
 - Android Kotlin/resources currently compile with
   `:app:compileUniversalDebugKotlin` (no APK).
+- `:app:lintUniversalDebug` passes after removing the unused Android-TV Leanback launcher and
+  declaring touchscreen/RTL explicitly.
+- Release signing is optional via `src-tauri/gen/android/key.properties`
+  (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`). Without it, the release APK is unsigned
+  and must not be distributed; the final build must provide a production keystore.
 - Signing uses the local development keystore unless replaced with a production key.
 - The Android AppWidget, LAN permissions and secure-file fallback need an APK/device run to verify.
 - The Windows mail sidecar is excluded from Android by the platform config split.

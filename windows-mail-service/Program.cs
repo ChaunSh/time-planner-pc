@@ -26,7 +26,7 @@ internal sealed class MailSettings
 internal static class Program
 {
     private const int ProtocolVersion = 1;
-    private const string ServiceVersion = "0.1.0";
+    private const string ServiceVersion = "0.2.0";
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,

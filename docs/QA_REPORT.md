@@ -24,6 +24,7 @@ Details: [MIGRATION_TO_TAURI.md](MIGRATION_TO_TAURI.md).
 | Windows mail service | `dotnet build -c Release` | Pass, 0 warnings |
 | Android Rust target | `cargo check --target aarch64-linux-android` | Pass, no APK |
 | Android widget Kotlin/resources | `:app:compileUniversalDebugKotlin` | Pass, no APK |
+| Android lint | `:app:lintUniversalDebug` | Pass after removing Leanback/TV manifest requirements |
 | Android debug build | `tauri android build -d --apk --target aarch64` | Pass |
 | Android release build | `tauri android build --apk --target aarch64` | Pass |
 | Android signature verification | `apksigner verify --verbose` | v2 and v3 verified |
@@ -172,6 +173,11 @@ Verification after the fix:
 - Android AppWidget source compiled through Kotlin/resource tasks and the Android Rust target passed
   `cargo check`; no APK was assembled, so launcher rendering, 30-minute refresh, resize and reboot
   behavior remain unverified.
+- Android lint initially failed on the generated TV Leanback banner/touchscreen declarations. The
+  unused TV launcher was removed, touchscreen/RTL were declared explicitly, and lint then passed with
+  warnings only.
+- The product version was bumped to 0.2.0; the Windows app reported 0.2.0 and the bundled sidecar
+  reported service version 0.2.0 over its Named Pipe.
 - Android LAN source now shares the LAN UI and uses app-private 0600 files for TLS material/tokens;
   `cargo check --target aarch64-linux-android` passes. This is not Android Keystore-backed and has not
   been APK/device verified.

@@ -17,7 +17,8 @@ verified.
 | Windows mail sidecar | Named Pipe health/config/auth status; MSAL device-code code path; IMAP metadata/body fetch; DPAPI token cache; scheduled sync; SQLite cache; retention; self-contained bundled resource started from release exe |
 | AI review | OpenAI-compatible extraction, text + cached-email pipeline, pending suggestions, explicit accept/reject, hash-only audit, cleanup; verified with local mock |
 | Windows desktop widget | Transparent always-on-top second webview with today's data, hide/show, position persistence |
-| Android source compile | `cargo build --target aarch64-linux-android --release` linked `libcourse_planner_lib.so` (16,296,216 bytes); Kotlin/resources `:app:compileUniversalDebugKotlin` |
+| Android source compile | `cargo build --target aarch64-linux-android --release` linked `libcourse_planner_lib.so` (16,296,216 bytes); Kotlin/resources `:app:compileUniversalDebugKotlin`; `:app:lintUniversalDebug` passes |
+| Version | App and bundled mail sidecar both report 0.2.0 |
 | Android AppWidget source | Provider/layout/manifest, snapshot bridge, app-alive 5s refresh |
 | Android LAN source | App-private 0600 TLS/token files, LAN UI, permissions, Android-target compile |
 
