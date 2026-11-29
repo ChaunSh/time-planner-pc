@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Icon } from "../components/Icon";
 import { EventDialog } from "../components/EventDialog";
 import { AgendaView } from "../calendar/AgendaView";
+import { canvasDeadlineToCalendarEvent } from "../calendar/canvas";
 import { DayCalendar } from "../calendar/DayCalendar";
 import { MonthCalendar } from "../calendar/MonthCalendar";
 import { WeekCalendar } from "../calendar/WeekCalendar";
@@ -81,7 +82,14 @@ export function CalendarPage({
     }
     setEventsError(null);
     try {
-      setEvents(await api.listEvents(semester.id));
+      const [localEvents, canvasDeadlines] = await Promise.all([
+        api.listEvents(semester.id),
+        api.listCanvasDeadlines(false),
+      ]);
+      const canvasEvents = canvasDeadlines
+        .map(canvasDeadlineToCalendarEvent)
+        .filter((event): event is CalendarEvent => event !== null);
+      setEvents([...localEvents, ...canvasEvents]);
     } catch (cause) {
       setEventsError(errorMessage(cause));
     }
@@ -156,7 +164,11 @@ export function CalendarPage({
 
   const toggleComplete = async (event: CalendarEvent) => {
     try {
-      await api.setEventCompleted(event.id, !event.completed);
+      if (event.source === "canvas" && event.canvasDeadlineId) {
+        await api.setCanvasSubmission(event.canvasDeadlineId, !event.completed);
+      } else {
+        await api.setEventCompleted(event.id, !event.completed);
+      }
       await loadEvents();
       onRetry();
     } catch (cause) {
@@ -165,6 +177,7 @@ export function CalendarPage({
   };
 
   const removeEvent = async (event: CalendarEvent) => {
+    if (event.source === "canvas") return;
     if (!window.confirm(t("calendar.deleteConfirm"))) return;
     try {
       await api.deleteEvent(event.id);

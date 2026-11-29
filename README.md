@@ -38,6 +38,8 @@ Cross-platform academic calendar and productivity application for **Windows** an
 - Canvas Calendar Feed (ICS) parsing with UTC/IANA time zones, all-day dates, UID dedupe and
   cancellation handling.
 - Canvas deadline import preview, manual submission status and preservation across re-imports.
+- Canvas deadlines projected into Week, Day, Month and Agenda calendar views with completion
+  routing back to the deadline record.
 - Generated Windows and Android app icons.
 
 ## Development

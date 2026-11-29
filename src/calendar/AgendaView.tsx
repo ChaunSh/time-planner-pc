@@ -108,15 +108,17 @@ export function AgendaView({
                 <span className={`event-type-pill event-type-pill--${event.eventType}`}>
                   {t(event.eventType === "course" ? "calendar.typeCourse" : event.eventType === "deadline" ? "calendar.typeDeadline" : event.eventType === "exam" ? "calendar.typeExam" : "calendar.typePersonal")}
                 </span>
-                <button
-                  type="button"
-                  className="icon-button icon-button--small agenda-delete"
-                  onClick={() => onDelete(event)}
-                  aria-label={t("calendar.deleteEvent")}
-                  title={t("calendar.deleteEvent")}
-                >
-                  <Icon name="close" size={14} />
-                </button>
+                {event.source !== "canvas" && (
+                  <button
+                    type="button"
+                    className="icon-button icon-button--small agenda-delete"
+                    onClick={() => onDelete(event)}
+                    aria-label={t("calendar.deleteEvent")}
+                    title={t("calendar.deleteEvent")}
+                  >
+                    <Icon name="close" size={14} />
+                  </button>
+                )}
               </article>
             ))}
           </div>

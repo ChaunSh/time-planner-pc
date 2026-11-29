@@ -18,7 +18,7 @@ Details: [MIGRATION_TO_TAURI.md](MIGRATION_TO_TAURI.md).
 | Check | Command | Result |
 |---|---|---|
 | TypeScript type check | `npm run build` (`tsc`) | Pass |
-| Vite production bundle | `npm run build` | Pass, 43 modules |
+| Vite production bundle | `npm run build` | Pass, 44 modules |
 | Rust compile | `cargo check` | Pass |
 | Rust tests | `cargo test` | 16 passed, 0 failed |
 | Android debug build | `tauri android build -d --apk --target aarch64` | Pass |
@@ -48,6 +48,10 @@ Rust tests cover:
 | `release/CoursePlanner-0.1.0-android-arm64-release.apk` | 10.79 MiB | aarch64, dev-signed for testing |
 
 Checksums: `release/SHA256SUMS.txt`.
+
+These packaged artifacts were produced before the Tauri 2.13 upgrade and the Canvas calendar-view
+integration. Per the current instruction, Windows installers and Android APKs are not regenerated
+until the overall target is complete. The Windows exe is compiled and verified from source.
 
 The Android release APK is signed with a **local development keystore**, not a production release
 key. Replace the signing configuration before public distribution.
@@ -81,6 +85,8 @@ Verification after the fix:
 - SQLite database created at
   `%APPDATA%\com.courseplanner.desktop\course_planner.sqlite3`.
 - No `msedgewebview2` crash event on successful startup.
+- Canvas deadline projection into the Week view was verified with a temporary seeded deadline
+  (all-day row); the test rows were removed afterward.
 
 **Status: Windows build + interactive runtime = verified on this host.**
 

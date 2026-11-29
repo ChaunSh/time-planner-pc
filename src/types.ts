@@ -13,6 +13,8 @@ export interface Semester {
   updatedAt: string;
 }
 
+export type CalendarEventSource = "local" | "canvas";
+
 export interface CalendarEvent {
   id: string;
   title: string;
@@ -23,6 +25,8 @@ export interface CalendarEvent {
   completed: boolean;
   location?: string | null;
   description?: string | null;
+  source?: CalendarEventSource;
+  canvasDeadlineId?: string | null;
 }
 
 export interface CreateEventInput {

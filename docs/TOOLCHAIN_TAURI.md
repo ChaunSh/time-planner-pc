@@ -10,9 +10,9 @@
 | Node.js | 26.8.1; npm 11.19.0 |
 | Rust | 1.100.1, `stable-x86_64-pc-windows-msvc` |
 | Rust Android targets | `aarch64-linux-android`, `armv7-linux-androideabi`, `i686-linux-android`, `x86_64-linux-android` |
-| Tauri CLI | 2.12.6, npm dev dependency `@tauri-apps/cli` |
-| Tauri API | 2.12.5, `@tauri-apps/api` |
-| Tauri Rust crate | 2.12.7, `wry` 0.57.4, `tao` 0.37.3 |
+| Tauri CLI | 2.13.0, npm dev dependency `@tauri-apps/cli` |
+| Tauri API | 2.13.0, `@tauri-apps/api` |
+| Tauri Rust crate | 2.13.0, `wry` 0.58.2, `tao` 0.38.0 |
 | React | 19.x |
 | TypeScript | 6.x |
 | Vite | 8.x |

@@ -134,7 +134,7 @@ If a legacy Course Planner database is discovered later, the migration procedure
 | 6 | Reimplement semester/course/session management | Semester foundation started |
 | 7 | Port SIS parser to Rust with fixtures and tests | Parser + preview/import done; all fixtures passing |
 | 8 | Calendar day/week/month/agenda views | Four views + event CRUD implemented; month heatmap included |
-| 9 | Canvas ICS import and deadline state | ICS parser, UID upsert, cancellation and submission preservation implemented |
+| 9 | Canvas ICS import and deadline state | ICS parser, UID upsert, cancellation and submission preservation implemented; deadlines projected into all calendar views |
 | 10 | LAN pairing and incremental sync | Planned |
 | 11 | Windows email sidecar, AI, retention | Planned |
 | 12 | Windows widget and Android AppWidget | Planned |
