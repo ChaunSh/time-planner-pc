@@ -11,6 +11,25 @@ import org.json.JSONObject
 import java.io.File
 
 class CoursePlannerWidgetProvider : AppWidgetProvider() {
+    companion object {
+        fun refreshAll(context: Context) {
+            val manager = AppWidgetManager.getInstance(context)
+            val ids = manager.getAppWidgetIds(
+                android.content.ComponentName(context, CoursePlannerWidgetProvider::class.java),
+            )
+            if (ids.isEmpty()) return
+            val provider = CoursePlannerWidgetProvider()
+            provider.onUpdate(context, manager, ids)
+        }
+
+        fun snapshotFiles(context: Context): List<File> = listOf(
+            File(context.dataDir, "widget.json"),
+            File(context.filesDir, "widget.json"),
+            File(context.filesDir, "app_data/widget.json"),
+            File(context.getExternalFilesDir(null), "widget.json"),
+        )
+    }
+
     override fun onUpdate(
         context: Context,
         appWidgetManager: AppWidgetManager,
@@ -97,13 +116,7 @@ class CoursePlannerWidgetProvider : AppWidgetProvider() {
     }
 
     private fun readSnapshot(context: Context): JSONObject? {
-        val candidates = listOf(
-            File(context.dataDir, "widget.json"),
-            File(context.filesDir, "widget.json"),
-            File(context.filesDir, "app_data/widget.json"),
-            File(context.getExternalFilesDir(null), "widget.json"),
-        )
-        val file = candidates.firstOrNull { it.isFile } ?: return null
+        val file = snapshotFiles(context).firstOrNull { it.isFile } ?: return null
         return try {
             JSONObject(file.readText())
         } catch (_: Exception) {

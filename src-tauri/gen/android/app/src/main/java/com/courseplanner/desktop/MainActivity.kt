@@ -7,5 +7,11 @@ class MainActivity : TauriActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
+    WidgetRefresh.start(applicationContext)
+  }
+
+  override fun onDestroy() {
+    WidgetRefresh.stop()
+    super.onDestroy()
   }
 }

@@ -275,6 +275,11 @@ export interface CachedMailSummary {
   hasBody: boolean;
 }
 
+export interface AiCleanupSummary {
+  deletedSuggestions: number;
+  deletedRuns: number;
+}
+
 export interface EntityCounts {
   semesters: number;
   courses: number;

@@ -62,6 +62,10 @@ Schema v9:
 Raw prompt/response text is **not stored**. The audit trail stores hashes only. The pasted text is
 sent to the configured provider for that request.
 
+`cleanup_ai_data(retentionDays)` deletes reviewed suggestions and AI runs older than the retention
+window; pending suggestions are never deleted by cleanup. The Settings “Clean up now” action calls
+both mail-cache cleanup and this AI cleanup using the configured raw-AI retention days.
+
 ## Review
 
 - Pending suggestions are listed with confidence and time range.

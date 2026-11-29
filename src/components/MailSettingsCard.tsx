@@ -118,8 +118,14 @@ export function MailSettingsCard() {
   const cleanup = () =>
     run(async () => {
       await api.mailServiceCall("cleanup");
+      const aiCleanup = await api.cleanupAiData(retention?.rawAiRetentionDays ?? 30);
       setCacheStats(await api.mailServiceCall<MailCacheStats>("cache_stats"));
-      setNotice(t("settings.mailCleanupDone"));
+      setNotice(
+        t("settings.mailCleanupDoneWithAi", {
+          suggestions: aiCleanup.deletedSuggestions,
+          runs: aiCleanup.deletedRuns,
+        }),
+      );
     });
 
   const saveSyncInterval = () =>

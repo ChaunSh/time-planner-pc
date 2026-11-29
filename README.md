@@ -53,8 +53,8 @@ Cross-platform academic calendar and productivity application for **Windows** an
   pending.
 - Windows-only AI activity review: OpenAI-compatible extraction from pasted text or cached email
   bodies, API key in Windows Credential Manager, structured pending suggestions, explicit accept/reject,
-  calendar event creation only after approval, and hash-only audit runs. Hosted-provider verification
-  and raw-AI retention cleanup are still pending.
+  calendar event creation only after approval, hash-only audit runs and reviewed-AI cleanup. Hosted
+  provider verification remains pending.
 - Windows desktop widget: transparent always-on-top next-class card, later-today items, Canvas due
   date, toggle from the top bar and persisted position.
 - Android AppWidget source: native `RemoteViews` card fed by a Rust-written JSON snapshot, compiled

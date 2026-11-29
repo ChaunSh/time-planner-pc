@@ -20,7 +20,7 @@ Details: [MIGRATION_TO_TAURI.md](MIGRATION_TO_TAURI.md).
 | TypeScript type check | `npm run build` (`tsc`) | Pass |
 | Vite production bundle | `npm run build` | Pass, 59 modules |
 | Rust compile | `cargo check` | Pass |
-| Rust tests | `cargo test` | 32 passed, 0 failed |
+| Rust tests | `cargo test` | 33 passed, 0 failed |
 | Windows mail service | `dotnet build -c Release` | Pass, 0 warnings |
 | Android Rust target | `cargo check --target aarch64-linux-android` | Pass, no APK |
 | Android widget Kotlin/resources | `:app:compileUniversalDebugKotlin` | Pass, no APK |
@@ -46,6 +46,7 @@ Rust tests cover:
 - Incremental bundle export filters by cursor; unchanged entities are omitted.
 - AI JSON validation, code-fence handling, invalid time ranges, HTTPS-only provider URLs, suggestion
   storage and hash-only audit storage.
+- AI cleanup deletes old reviewed suggestions and audit runs while keeping old pending suggestions.
 - LAN pairing requires the matching certificate fingerprint; the client recomputes SHA-256 from the
   certificate PEM and rejects both a wrong fingerprint and an advertised-fingerprint mismatch.
 - Manual course creation with multiple sessions, transactional update, delete, and time/weekday validation.

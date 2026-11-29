@@ -86,6 +86,7 @@ or isolated in native modules. Android must not contain email or AI execution co
 | `list_activity_suggestions` | `status?` | `ActivitySuggestion[]` | Review queue/history |
 | `accept_activity_suggestion` / `reject_activity_suggestion` | `suggestionId` | `ActivitySuggestion` | Explicit review; accept creates event |
 | `list_ai_runs` | `limit?` | `AiRun[]` | Hash-only audit |
+| `cleanup_ai_data` | `retentionDays` | counts | Removes old reviewed suggestions + AI runs |
 | `show_desktop_widget` / `hide_desktop_widget` / `toggle_desktop_widget` | none | `bool` | Windows always-on-top widget window |
 | `desktop_widget_visible` | none | `bool` | Widget visibility |
 | `open_main_window` | none | none | Focus main window from widget |

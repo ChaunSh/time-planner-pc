@@ -450,6 +450,13 @@ pub struct AiAnalysisResult {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct AiCleanupSummary {
+    pub deleted_suggestions: usize,
+    pub deleted_runs: usize,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct AiRun {
     pub id: String,
     pub provider: String,

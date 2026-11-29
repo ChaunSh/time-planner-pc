@@ -78,6 +78,7 @@ pub fn run() {
             commands::accept_activity_suggestion,
             commands::reject_activity_suggestion,
             commands::list_ai_runs,
+            commands::cleanup_ai_data,
             commands::show_desktop_widget,
             commands::hide_desktop_widget,
             commands::toggle_desktop_widget,

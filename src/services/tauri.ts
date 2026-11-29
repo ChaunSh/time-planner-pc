@@ -7,6 +7,7 @@ import type {
   CanvasFeedSyncResult,
   ActivitySuggestion,
   AiAnalysisResult,
+  AiCleanupSummary,
   AiConfig,
   AiRun,
   AnalyzeTextInput,
@@ -109,6 +110,8 @@ export const api = {
   rejectActivitySuggestion: (suggestionId: string) =>
     invoke<ActivitySuggestion>("reject_activity_suggestion", { suggestionId }),
   listAiRuns: (limit = 20) => invoke<AiRun[]>("list_ai_runs", { limit }),
+  cleanupAiData: (retentionDays: number) =>
+    invoke<AiCleanupSummary>("cleanup_ai_data", { retentionDays }),
   listCachedMail: () =>
     invoke<{ emails: CachedMailSummary[] }>("list_cached_mail"),
   analyzeCachedEmail: (uid: string) =>

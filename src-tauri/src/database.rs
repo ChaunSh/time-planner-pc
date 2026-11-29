@@ -8,8 +8,8 @@ use tauri::{AppHandle, Manager};
 use uuid::Uuid;
 
 use crate::models::{
-    ActivitySuggestion, AiRun, CalendarEvent, CanvasDeadline, CanvasImportSummary, ClassSession,
-    Course, CourseSessionInput, CourseWriteInput, CreateCourseInput,
+    ActivitySuggestion, AiCleanupSummary, AiRun, CalendarEvent, CanvasDeadline, CanvasImportSummary,
+    ClassSession, Course, CourseSessionInput, CourseWriteInput, CreateCourseInput,
     CreateEventInput, CreateScheduleExceptionInput, CreateSemesterDateInput, CreateSemesterInput,
     DashboardState, DeviceIdentity, EntityCounts, ImportSummary, LanPeer, LanPeerRecord,
     ScheduleException, Semester, SemesterDate, SyncBundle, SyncCourse, SyncDeadline, SyncDeletion,
@@ -2336,6 +2336,34 @@ impl Database {
             .map_err(|error| format!("Cannot decode AI runs: {error}"))
     }
 
+    pub fn cleanup_ai_data(&self, retention_days: i64) -> Result<AiCleanupSummary, String> {
+        if !(1..=3650).contains(&retention_days) {
+            return Err("AI retention days must be between 1 and 3650".to_string());
+        }
+        let cutoff = (Utc::now() - chrono::Duration::days(retention_days)).to_rfc3339();
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| "Local database lock is unavailable".to_string())?;
+        let deleted_suggestions = conn
+            .execute(
+                "DELETE FROM ai_activity_suggestions
+                 WHERE status != 'pending' AND created_at < ?1",
+                params![cutoff],
+            )
+            .map_err(|error| format!("Cannot clean AI suggestions: {error}"))?;
+        let deleted_runs = conn
+            .execute(
+                "DELETE FROM ai_runs WHERE created_at < ?1",
+                params![cutoff],
+            )
+            .map_err(|error| format!("Cannot clean AI runs: {error}"))?;
+        Ok(AiCleanupSummary {
+            deleted_suggestions,
+            deleted_runs,
+        })
+    }
+
     pub fn dashboard(&self) -> Result<DashboardState, String> {
         let conn = self
             .conn
@@ -4147,6 +4175,56 @@ mod tests {
             .expect("pending")
             .is_empty());
         assert_eq!(database.list_ai_runs(10).expect("runs").len(), 1);
+    }
+
+    #[test]
+    fn ai_cleanup_removes_old_reviewed_and_audit_but_keeps_pending() {
+        let database = test_database();
+        let old = "2020-01-01T00:00:00Z".to_string();
+        let suggestion = ActivitySuggestion {
+            id: "old-reviewed".to_string(),
+            source_kind: "text".to_string(),
+            source_ref: None,
+            title: "Old".to_string(),
+            description: None,
+            location: None,
+            start_at: "2020-01-02T09:00:00+08:00".to_string(),
+            end_at: "2020-01-02T10:00:00+08:00".to_string(),
+            confidence: 0.5,
+            status: "pending".to_string(),
+            created_at: old.clone(),
+            reviewed_at: None,
+            event_id: None,
+        };
+        let pending = ActivitySuggestion {
+            id: "old-pending".to_string(),
+            ..suggestion.clone()
+        };
+        let run = AiRun {
+            id: "old-run".to_string(),
+            provider: "openai-compatible".to_string(),
+            model: "test".to_string(),
+            purpose: "activity_extraction".to_string(),
+            prompt_sha256: "prompt".to_string(),
+            response_sha256: None,
+            status: "success".to_string(),
+            error_code: None,
+            created_at: old.clone(),
+        };
+        database
+            .insert_ai_result(&run, &[suggestion, pending])
+            .expect("seed");
+        database
+            .mark_activity_suggestion("old-reviewed", "rejected", None)
+            .expect("review");
+        let cleanup = database.cleanup_ai_data(30).expect("cleanup");
+        assert_eq!(cleanup.deleted_suggestions, 1);
+        assert_eq!(cleanup.deleted_runs, 1);
+        let remaining = database
+            .list_activity_suggestions(None)
+            .expect("remaining");
+        assert_eq!(remaining.len(), 1);
+        assert_eq!(remaining[0].id, "old-pending");
     }
 
     #[test]

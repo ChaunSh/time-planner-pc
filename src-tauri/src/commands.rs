@@ -6,7 +6,7 @@ use tauri::{AppHandle, State};
 use crate::database::Database;
 use crate::models::{
     AppInfo, CalendarEvent, CanvasDeadline, CanvasFeedStatus, CanvasFeedSyncResult,
-    ActivitySuggestion, AiAnalysisResult, AiConfig, AiRun, AnalyzeTextInput,
+    ActivitySuggestion, AiAnalysisResult, AiCleanupSummary, AiConfig, AiRun, AnalyzeTextInput,
     CanvasImportSummary, Course, CreateCourseInput, CreateEventInput, CreateScheduleExceptionInput,
     CreateSemesterDateInput, CreateSemesterInput, DashboardState, DeviceIdentity, ImportSummary,
     LanDiscovery, LanPeer, LanServerInfo, LanSyncResult, PairLanInput, ScheduleException, Semester,
@@ -395,6 +395,14 @@ pub fn reject_activity_suggestion(
 #[tauri::command]
 pub fn list_ai_runs(db: State<'_, Database>, limit: Option<i64>) -> Result<Vec<AiRun>, String> {
     db.list_ai_runs(limit.unwrap_or(20).clamp(1, 100))
+}
+
+#[tauri::command]
+pub fn cleanup_ai_data(
+    db: State<'_, Database>,
+    retention_days: i64,
+) -> Result<AiCleanupSummary, String> {
+    db.cleanup_ai_data(retention_days)
 }
 
 #[tauri::command]

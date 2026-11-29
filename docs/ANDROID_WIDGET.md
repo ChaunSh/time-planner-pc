@@ -43,10 +43,15 @@ The React app updates the snapshot when the Android app is active and every five
 occurrences use the same projection as the desktop calendar (teaching weeks, holidays, schedule
 exceptions).
 
+## Refresh behavior
+
+- The system widget refresh interval is 30 minutes.
+- While the Tauri app process is alive, `WidgetRefresh` polls the snapshot file every 5 seconds and
+  calls `AppWidgetManager` as soon as a new snapshot is written.
+- After the app process ends, the launcher falls back to the 30-minute system refresh.
+
 ## Limitations
 
-- Android launcher refresh is 30 minutes; the widget is not updated immediately when the snapshot file
-  changes (no native Tauri plugin broadcast yet).
 - Runtime rendering, launcher resize, dark mode, and device reboot behavior are unverified without an
   APK/device.
 - The widget only shows today's remaining items plus the nearest Canvas deadline.
