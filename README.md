@@ -44,9 +44,10 @@ Cross-platform academic calendar and productivity application for **Windows** an
   recurring classes unless overridden by a special teaching day.
 - Schedule-only LAN synchronization: versioned snapshots, transactional last-write-wins merge,
   conflict reporting and deletion tombstones.
-- Windows LAN pairing over HTTPS: one-time codes, certificate fingerprint confirmation, hashed
-  bearer tokens, certificate pinning, manual peer address, mDNS discovery and incremental cursor
-  sync.
+- LAN pairing over HTTPS: one-time codes, certificate fingerprint confirmation, hashed bearer
+  tokens, certificate pinning, manual peer address, mDNS discovery and incremental cursor sync.
+  Windows is runtime-verified; Android LAN source uses app-private secure files and is compile-only
+  pending an APK/device run and Keystore-backed storage.
 - Windows-only .NET 10 mail sidecar: per-user Named Pipe IPC, MSAL device-code authentication with
   DPAPI token persistence, IMAP Inbox metadata + body-text SQLite cache, scheduled background sync,
   retention cleanup and cache statistics. Attachments and real tenant login verification remain

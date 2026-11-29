@@ -1,14 +1,102 @@
-//! Windows Credential Manager wrapper for secrets that must never enter SQLite,
-//! the frontend, logs, or LAN synchronization.
+//! Secret storage wrapper.
 //!
-//! On non-Windows targets the functions fail explicitly. Android deliberately
-//! does not receive the Canvas feed URL; Android keeps using pasted ICS text.
+//! Windows uses Credential Manager. Android and other non-Windows targets use
+//! app-private files with 0600 permissions, because the mobile build has no
+//! Windows Credential Manager. Files live under the Tauri app data directory
+//! and are never synchronized or exposed to the webview.
+
+#[cfg(not(target_os = "windows"))]
+use std::io::Write;
+#[cfg(not(target_os = "windows"))]
+use std::path::PathBuf;
+#[cfg(not(target_os = "windows"))]
+use std::sync::OnceLock;
+
+#[cfg(not(target_os = "windows"))]
+static SECRET_DIR: OnceLock<PathBuf> = OnceLock::new();
 
 const SERVICE: &str = "Course Planner";
 const CANVAS_FEED_USER: &str = "canvas-calendar-feed-url";
 
+pub fn init(app: &tauri::AppHandle) {
+    #[cfg(not(target_os = "windows"))]
+    {
+        use tauri::Manager;
+        if SECRET_DIR.get().is_some() {
+            return;
+        }
+        if let Ok(directory) = app.path().app_data_dir() {
+            let secrets = directory.join("secrets");
+            let _ = std::fs::create_dir_all(&secrets);
+            let _ = SECRET_DIR.set(secrets);
+        }
+    }
+    #[cfg(target_os = "windows")]
+    {
+        let _ = app;
+    }
+}
+
 pub fn available() -> bool {
     cfg!(target_os = "windows")
+}
+
+#[cfg(not(target_os = "windows"))]
+fn non_windows_path(service: &str, user: &str) -> Result<PathBuf, String> {
+    let directory = SECRET_DIR
+        .get()
+        .ok_or_else(|| "Secure storage has not been initialized".to_string())?;
+    let name: String = format!("{service}-{user}")
+        .chars()
+        .map(|character| {
+            if character.is_ascii_alphanumeric() || character == '-' || character == '_' {
+                character
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    Ok(directory.join(name))
+}
+
+#[cfg(not(target_os = "windows"))]
+fn non_windows_set(service: &str, user: &str, value: &str) -> Result<(), String> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let path = non_windows_path(service, user)?;
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)
+            .map_err(|error| format!("Cannot create secure storage: {error}"))?;
+    }
+    let mut file = std::fs::OpenOptions::new()
+        .create(true)
+        .write(true)
+        .truncate(true)
+        .mode(0o600)
+        .open(&path)
+        .map_err(|error| format!("Cannot write secure storage: {error}"))?;
+    file.write_all(value.as_bytes())
+        .map_err(|error| format!("Cannot write secure storage: {error}"))
+}
+
+#[cfg(not(target_os = "windows"))]
+fn non_windows_get(service: &str, user: &str) -> Result<Option<String>, String> {
+    let path = non_windows_path(service, user)?;
+    match std::fs::read_to_string(path) {
+        Ok(value) if !value.trim().is_empty() => Ok(Some(value)),
+        Ok(_) => Ok(None),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(format!("Cannot read secure storage: {error}")),
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn non_windows_delete(service: &str, user: &str) -> Result<(), String> {
+    let path = non_windows_path(service, user)?;
+    match std::fs::remove_file(path) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(format!("Cannot remove secure storage: {error}")),
+    }
 }
 
 #[cfg(target_os = "windows")]
@@ -43,18 +131,18 @@ pub fn clear_canvas_feed_url() -> Result<(), String> {
 }
 
 #[cfg(not(target_os = "windows"))]
-pub fn set_canvas_feed_url(_url: &str) -> Result<(), String> {
-    Err("Canvas feed URL storage is available on Windows only".to_string())
+pub fn set_canvas_feed_url(url: &str) -> Result<(), String> {
+    non_windows_set(SERVICE, CANVAS_FEED_USER, url)
 }
 
 #[cfg(not(target_os = "windows"))]
 pub fn get_canvas_feed_url() -> Result<Option<String>, String> {
-    Ok(None)
+    non_windows_get(SERVICE, CANVAS_FEED_USER)
 }
 
 #[cfg(not(target_os = "windows"))]
 pub fn clear_canvas_feed_url() -> Result<(), String> {
-    Ok(())
+    non_windows_delete(SERVICE, CANVAS_FEED_USER)
 }
 
 #[cfg(target_os = "windows")]
@@ -88,18 +176,18 @@ pub fn delete_named_secret(name: &str) -> Result<(), String> {
 }
 
 #[cfg(not(target_os = "windows"))]
-pub fn set_named_secret(_name: &str, _value: &str) -> Result<(), String> {
-    Err("LAN secure storage is currently available on Windows only".to_string())
+pub fn set_named_secret(name: &str, value: &str) -> Result<(), String> {
+    non_windows_set("Course Planner LAN", name, value)
 }
 
 #[cfg(not(target_os = "windows"))]
-pub fn get_named_secret(_name: &str) -> Result<Option<String>, String> {
-    Ok(None)
+pub fn get_named_secret(name: &str) -> Result<Option<String>, String> {
+    non_windows_get("Course Planner LAN", name)
 }
 
 #[cfg(not(target_os = "windows"))]
-pub fn delete_named_secret(_name: &str) -> Result<(), String> {
-    Ok(())
+pub fn delete_named_secret(name: &str) -> Result<(), String> {
+    non_windows_delete("Course Planner LAN", name)
 }
 
 #[cfg(target_os = "windows")]
@@ -133,18 +221,18 @@ pub fn delete_ai_api_key() -> Result<(), String> {
 }
 
 #[cfg(not(target_os = "windows"))]
-pub fn set_ai_api_key(_value: &str) -> Result<(), String> {
-    Err("AI is available on Windows only".to_string())
+pub fn set_ai_api_key(value: &str) -> Result<(), String> {
+    non_windows_set("Course Planner AI", "api-key", value)
 }
 
 #[cfg(not(target_os = "windows"))]
 pub fn get_ai_api_key() -> Result<Option<String>, String> {
-    Ok(None)
+    non_windows_get("Course Planner AI", "api-key")
 }
 
 #[cfg(not(target_os = "windows"))]
 pub fn delete_ai_api_key() -> Result<(), String> {
-    Ok(())
+    non_windows_delete("Course Planner AI", "api-key")
 }
 
 #[cfg(all(test, target_os = "windows"))]

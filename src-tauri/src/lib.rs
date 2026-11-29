@@ -18,6 +18,7 @@ pub fn run() {
             app.manage(database);
             app.manage(LanRuntime::default());
             app.manage(MailRuntime::default());
+            services::secure_store::init(app.handle());
 
             let builder =
                 WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))

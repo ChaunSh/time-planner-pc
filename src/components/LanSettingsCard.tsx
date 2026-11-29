@@ -14,6 +14,7 @@ function formatTime(value: string | null | undefined): string {
 export function LanSettingsCard() {
   const { info } = useAppInfo();
   const { t } = usePreferences();
+  const lanSupported = info?.platform === "windows" || info?.platform === "android";
   const [identity, setIdentity] = useState<DeviceIdentity | null>(null);
   const [deviceName, setDeviceName] = useState("");
   const [server, setServer] = useState<LanServerInfo | null>(null);
@@ -46,12 +47,12 @@ export function LanSettingsCard() {
   };
 
   useEffect(() => {
-    if (info?.platform !== "windows") return;
+    if (!lanSupported) return;
     void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [info?.platform]);
+  }, [lanSupported]);
 
-  if (info?.platform !== "windows") return null;
+  if (!lanSupported) return null;
 
   const run = async (action: () => Promise<void>) => {
     setBusy(true);

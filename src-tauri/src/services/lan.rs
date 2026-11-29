@@ -118,7 +118,6 @@ fn local_addresses() -> Vec<String> {
     addresses
 }
 
-#[cfg(target_os = "windows")]
 fn ensure_material() -> Result<(String, String), String> {
     if let Some(serialized) = secure_store::get_named_secret(MATERIAL_SECRET)? {
         if let Ok(value) = serde_json::from_str::<serde_json::Value>(&serialized) {
@@ -145,11 +144,6 @@ fn ensure_material() -> Result<(String, String), String> {
     let serialized = serde_json::json!({ "cert": cert_pem, "key": key_pem }).to_string();
     secure_store::set_named_secret(MATERIAL_SECRET, &serialized)?;
     Ok((cert_pem, key_pem))
-}
-
-#[cfg(not(target_os = "windows"))]
-fn ensure_material() -> Result<(String, String), String> {
-    Err("LAN device identity storage is currently available on Windows only".to_string())
 }
 
 fn fingerprint(cert_pem: &str) -> String {

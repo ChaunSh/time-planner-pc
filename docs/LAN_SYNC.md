@@ -1,19 +1,24 @@
 # LAN Pairing and Synchronization
 
-## Current implementation (Windows)
+## Current implementation (Windows + Android source)
 
 - Manual peer address + port.
-- mDNS advertisement of `_courseplanner._tcp.local.` with device ID, name and certificate
-  fingerprint; discovery returns nearby devices for one-click address/port/fingerprint fill.
+- Android: LAN settings are shown; TLS identity, pairing token and device material are stored in
+  app-private files with 0600 permissions under the Tauri app data directory. This is **not**
+  hardware-backed Android Keystore/EncryptedSharedPreferences yet.
+- Android manifest requests network/Wi-Fi state and multicast-change permissions for mDNS.
+- Windows: TLS identity and pairing tokens use Windows Credential Manager.
 - HTTPS server on a free port from `47654` onward, bound to all interfaces.
-- Self-signed device certificate generated with `rcgen`; private key stored in Windows Credential
-  Manager.
+- mDNS advertisement of `_courseplanner._tcp.local.` with device ID, name and certificate
+  fingerprint; discovery returns nearby devices for one-click fill.
+- Self-signed device certificate generated with `rcgen`; identity material uses the platform secure
+  store (Credential Manager on Windows, app-private 0600 file on Android).
 - Six-digit one-time pairing code, five-minute expiry, ten-attempt limit.
 - Pairing requires the client to paste the server certificate fingerprint; the client recomputes the
   SHA-256 over the certificate PEM returned by `/info` and compares it with the pasted value before
   submitting the code. It does not trust the server's advertised fingerprint string.
 - Pairing returns a random sync token; only its SHA-256 hash is stored in SQLite. The client stores
-  the token in Windows Credential Manager.
+  the token in the platform secure store.
 - Subsequent sync clients pin the server certificate and use `Authorization: Bearer <token>`.
 - Endpoints:
   - `GET /info` — device ID/name, certificate and fingerprint (public).
@@ -39,6 +44,8 @@ Settings → **LAN synchronization**:
 - list paired devices, sync now, remove
 - display last sync and merge counts
 
+The same card is shown on Android; Android runtime LAN behavior is not APK/device verified yet.
+
 ## Verification
 
 - Server started with a generated certificate and one-time code.
@@ -55,7 +62,8 @@ Settings → **LAN synchronization**:
 
 ## Still required
 
-- Android secure token storage and server transport (currently Windows-only).
+- Android Keystore/EncryptedSharedPreferences instead of app-private files, plus APK/device runtime
+  verification of the Android server/client.
 - QR-code pairing.
 - Explicit replay nonce and mutual-device authentication.
 - Conflict-review UI.

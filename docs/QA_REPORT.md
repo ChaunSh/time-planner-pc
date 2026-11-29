@@ -172,6 +172,11 @@ Verification after the fix:
 - Android AppWidget source compiled through Kotlin/resource tasks and the Android Rust target passed
   `cargo check`; no APK was assembled, so launcher rendering, 30-minute refresh, resize and reboot
   behavior remain unverified.
+- Android LAN source now shares the LAN UI and uses app-private 0600 files for TLS material/tokens;
+  `cargo check --target aarch64-linux-android` passes. This is not Android Keystore-backed and has not
+  been APK/device verified.
+- Windows LAN regression after the secure-store refactor: server started with the same device
+  identity/fingerprint and stopped normally.
 - Cached email → AI was verified with a seeded body row and the local OpenAI-compatible mock:
   `list_cached_mail` exposed the cached message, `analyze_cached_email` read its body through the
   named pipe, produced email-sourced suggestions, and accepting one created an event. The seeded
