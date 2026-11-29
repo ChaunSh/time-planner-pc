@@ -139,6 +139,9 @@ Verification after the fix:
   pairing code, peer list and sync controls.
 - Incremental sync was verified through the running Tauri app: after a full bundle, updating one
   semester produced a delta containing only that semester; the unchanged event was not resent.
+- mDNS discovery was verified with a temporary advertised `_courseplanner._tcp.local.` service; the
+  Tauri discovery command and Settings UI returned ID, name, address, port and fingerprint, and the
+  “Use” action filled the pairing form.
 
 **Status: Windows build + interactive runtime = verified on this host.**
 

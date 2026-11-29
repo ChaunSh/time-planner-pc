@@ -351,6 +351,16 @@ pub struct DeviceIdentity {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct LanDiscovery {
+    pub device_id: String,
+    pub device_name: String,
+    pub address: String,
+    pub port: u16,
+    pub fingerprint: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct LanServerInfo {
     pub device_id: String,
     pub device_name: String,

@@ -16,6 +16,7 @@ import type {
   DashboardState,
   DeviceIdentity,
   ImportSummary,
+  LanDiscovery,
   LanPeer,
   LanServerInfo,
   LanSyncResult,
@@ -75,6 +76,8 @@ export const api = {
   startLanServer: () => invoke<LanServerInfo>("start_lan_server"),
   stopLanServer: () => invoke<void>("stop_lan_server"),
   lanServerStatus: () => invoke<LanServerInfo | null>("lan_server_status"),
+  discoverLanPeers: (timeoutMs = 2500) =>
+    invoke<LanDiscovery[]>("discover_lan_peers", { timeoutMs }),
   pairLanDevice: (input: PairLanInput) =>
     invoke<LanPeer>("pair_lan_device", { input }),
   syncLanPeer: (peerId: string) =>

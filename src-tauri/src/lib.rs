@@ -59,6 +59,7 @@ pub fn run() {
             commands::start_lan_server,
             commands::stop_lan_server,
             commands::lan_server_status,
+            commands::discover_lan_peers,
             commands::pair_lan_device,
             commands::sync_lan_peer,
             commands::remove_lan_peer,

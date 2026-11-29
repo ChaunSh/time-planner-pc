@@ -74,6 +74,7 @@ or isolated in native modules. Android must not contain email or AI execution co
 | `device_identity` / `set_device_name` | none / `name` | `DeviceIdentity` | Stable local device identity |
 | `start_lan_server` / `stop_lan_server` | none | `LanServerInfo` / none | HTTPS pairing server + one-time code |
 | `lan_server_status` | none | `LanServerInfo?` | Running server status for UI |
+| `discover_lan_peers` | `timeoutMs?` | `LanDiscovery[]` | mDNS discovery of nearby devices |
 | `list_lan_peers` / `remove_lan_peer` | none / `peerId` | `LanPeer[]` / none | Paired devices |
 | `pair_lan_device` | `PairLanInput` | `LanPeer` | Fingerprint check + pairing code |
 | `sync_lan_peer` | `peerId` | `LanSyncResult` | Pinned-certificate bearer sync |

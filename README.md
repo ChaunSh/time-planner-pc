@@ -45,7 +45,8 @@ Cross-platform academic calendar and productivity application for **Windows** an
 - Schedule-only LAN synchronization: versioned snapshots, transactional last-write-wins merge,
   conflict reporting and deletion tombstones.
 - Windows LAN pairing over HTTPS: one-time codes, certificate fingerprint confirmation, hashed
-  bearer tokens, certificate pinning, manual peer address and incremental cursor sync.
+  bearer tokens, certificate pinning, manual peer address, mDNS discovery and incremental cursor
+  sync.
 - SIS import preview and confirmation; imported courses/sessions are persisted to SQLite.
 - Canvas Calendar Feed (ICS) parsing with UTC/IANA time zones, all-day dates, UID dedupe and
   cancellation handling.

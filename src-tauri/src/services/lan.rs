@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::sync::Mutex;
 use std::time::Duration;
@@ -16,7 +17,8 @@ use uuid::Uuid;
 
 use crate::database::Database;
 use crate::models::{
-    LanPeer, LanServerInfo, LanSyncResult, PairLanInput, SyncBundle, SyncMergeSummary,
+    LanDiscovery, LanPeer, LanServerInfo, LanSyncResult, PairLanInput, SyncBundle,
+    SyncMergeSummary,
 };
 use crate::services::secure_store;
 
@@ -24,12 +26,15 @@ const DEFAULT_PORT_START: u16 = 47654;
 const PORT_ATTEMPTS: u16 = 16;
 const MATERIAL_SECRET: &str = "device-identity-material";
 const CODE_TTL_MINUTES: i64 = 5;
+const SERVICE_TYPE: &str = "_courseplanner._tcp.local.";
 
 #[derive(Default)]
 pub struct LanRuntime {
     pairing: Mutex<Option<PairingCode>>,
     status: Mutex<Option<LanStatus>>,
     handle: Mutex<Option<Handle<SocketAddr>>>,
+    mdns: Mutex<Option<mdns_sd::ServiceDaemon>>,
+    service_fullname: Mutex<Option<String>>,
 }
 
 #[derive(Clone)]
@@ -323,6 +328,46 @@ pub async fn start_server(
             .await;
     });
 
+    let mdns = mdns_sd::ServiceDaemon::new().ok();
+    let mut service_fullname = None;
+    if let (Some(daemon), Ok(ip)) = (mdns.as_ref(), local_ip_address::local_ip()) {
+        let host_label: String = identity
+            .name
+            .chars()
+            .map(|character| {
+                if character.is_ascii_alphanumeric() {
+                    character
+                } else {
+                    '-'
+                }
+            })
+            .collect();
+        let host = format!("{host_label}.local.");
+        let instance = format!("Course Planner {}", &identity.id[..8.min(identity.id.len())]);
+        let properties = [
+            ("deviceId", identity.id.as_str()),
+            ("deviceName", identity.name.as_str()),
+            ("fingerprint", status.fingerprint.as_str()),
+        ];
+        if let Ok(service) = mdns_sd::ServiceInfo::new(
+            SERVICE_TYPE,
+            &instance,
+            &host,
+            ip,
+            port,
+            &properties[..],
+        ) {
+            if daemon.register(service.clone()).is_ok() {
+                service_fullname = Some(service.get_fullname().to_string());
+            }
+        }
+    }
+    *runtime.mdns.lock().map_err(|_| "LAN state unavailable")? = mdns;
+    *runtime
+        .service_fullname
+        .lock()
+        .map_err(|_| "LAN state unavailable")? = service_fullname;
+
     *runtime
         .status
         .lock()
@@ -341,6 +386,16 @@ pub async fn start_server(
 }
 
 pub fn stop_server(runtime: &LanRuntime) {
+    if let Ok(mut daemon) = runtime.mdns.lock() {
+        if let Some(daemon) = daemon.take() {
+            if let Ok(mut fullname) = runtime.service_fullname.lock() {
+                if let Some(fullname) = fullname.take() {
+                    let _ = daemon.unregister(&fullname);
+                }
+            }
+            let _ = daemon.shutdown();
+        }
+    }
     if let Ok(mut handle) = runtime.handle.lock() {
         if let Some(handle) = handle.take() {
             handle.graceful_shutdown(Some(Duration::from_secs(1)));
@@ -379,6 +434,62 @@ pub fn server_status(runtime: &LanRuntime) -> Result<Option<LanServerInfo>, Stri
             .map(|value| value.expires_at.to_rfc3339())
             .unwrap_or_default(),
     }))
+}
+
+pub fn discover(app: &AppHandle, timeout_ms: u64) -> Result<Vec<LanDiscovery>, String> {
+    let timeout = Duration::from_millis(timeout_ms.clamp(500, 10_000));
+    let daemon = mdns_sd::ServiceDaemon::new()
+        .map_err(|error| format!("Cannot start mDNS discovery: {error}"))?;
+    let receiver = daemon
+        .browse(SERVICE_TYPE)
+        .map_err(|error| format!("Cannot browse mDNS services: {error}"))?;
+    let local_id = app
+        .state::<Database>()
+        .device_identity()
+        .map(|identity| identity.id)
+        .unwrap_or_default();
+    let mut discovered: HashMap<String, LanDiscovery> = HashMap::new();
+    let deadline = std::time::Instant::now() + timeout;
+    while std::time::Instant::now() < deadline {
+        match receiver.recv_timeout(Duration::from_millis(200)) {
+            Ok(mdns_sd::ServiceEvent::ServiceResolved(info)) => {
+                let Some(device_id) = info.get_property_val_str("deviceId") else {
+                    continue;
+                };
+                if device_id == local_id || discovered.contains_key(device_id) {
+                    continue;
+                }
+                let Some(address) = info
+                    .get_addresses()
+                    .iter()
+                    .find(|address| address.is_ipv4())
+                    .or_else(|| info.get_addresses().iter().next())
+                else {
+                    continue;
+                };
+                discovered.insert(
+                    device_id.to_string(),
+                    LanDiscovery {
+                        device_id: device_id.to_string(),
+                        device_name: info
+                            .get_property_val_str("deviceName")
+                            .unwrap_or("Course Planner device")
+                            .to_string(),
+                        address: address.to_string(),
+                        port: info.get_port(),
+                        fingerprint: info
+                            .get_property_val_str("fingerprint")
+                            .unwrap_or_default()
+                            .to_string(),
+                    },
+                );
+            }
+            Ok(_) => {}
+            Err(_) => {}
+        }
+    }
+    let _ = daemon.shutdown();
+    Ok(discovered.into_values().collect())
 }
 
 pub async fn pair_remote(app: &AppHandle, input: PairLanInput) -> Result<LanPeer, String> {

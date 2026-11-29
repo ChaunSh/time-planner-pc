@@ -123,6 +123,14 @@ export interface LanPeer {
   lastSyncedAt?: string | null;
 }
 
+export interface LanDiscovery {
+  deviceId: string;
+  deviceName: string;
+  address: string;
+  port: number;
+  fingerprint: string;
+}
+
 export interface PairLanInput {
   address: string;
   port: number;

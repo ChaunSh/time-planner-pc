@@ -3,7 +3,7 @@ import { Icon } from "./Icon";
 import { useAppInfo } from "../hooks/useAppInfo";
 import { usePreferences } from "../i18n";
 import { api, errorMessage } from "../services/tauri";
-import type { DeviceIdentity, LanPeer, LanServerInfo } from "../types";
+import type { DeviceIdentity, LanDiscovery, LanPeer, LanServerInfo } from "../types";
 
 function formatTime(value: string | null | undefined): string {
   if (!value) return "";
@@ -18,11 +18,13 @@ export function LanSettingsCard() {
   const [deviceName, setDeviceName] = useState("");
   const [server, setServer] = useState<LanServerInfo | null>(null);
   const [peers, setPeers] = useState<LanPeer[]>([]);
+  const [discovered, setDiscovered] = useState<LanDiscovery[]>([]);
   const [address, setAddress] = useState("");
   const [port, setPort] = useState("47654");
   const [code, setCode] = useState("");
   const [fingerprint, setFingerprint] = useState("");
   const [busy, setBusy] = useState(false);
+  const [discovering, setDiscovering] = useState(false);
   const [syncingPeer, setSyncingPeer] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -84,6 +86,24 @@ export function LanSettingsCard() {
       setServer(null);
       setNotice(t("settings.lanStopped"));
     });
+
+  const discover = async () => {
+    setDiscovering(true);
+    setError(null);
+    try {
+      setDiscovered(await api.discoverLanPeers());
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setDiscovering(false);
+    }
+  };
+
+  const useDiscovered = (peer: LanDiscovery) => {
+    setAddress(peer.address);
+    setPort(String(peer.port));
+    setFingerprint(peer.fingerprint);
+  };
 
   const pair = () =>
     run(async () => {
@@ -197,6 +217,37 @@ export function LanSettingsCard() {
             <Icon name="shield" size={17} />
             {t("settings.lanStart")}
           </button>
+        )}
+      </div>
+
+      <div className="lan-discovery">
+        <button className="btn btn--tonal btn--compact" type="button" onClick={() => void discover()} disabled={discovering}>
+          <Icon name="globe" size={15} />
+          {discovering ? t("settings.lanDiscovering") : t("settings.lanDiscover")}
+        </button>
+        {discovered.length > 0 && (
+          <div className="lan-discovery-list">
+            {discovered.map((peer) => (
+              <button
+                key={peer.deviceId}
+                type="button"
+                className="lan-discovery-row"
+                onClick={() => useDiscovered(peer)}
+              >
+                <Icon name="monitor" size={16} />
+                <span>
+                  <strong>{peer.deviceName}</strong>
+                  <small>
+                    {peer.address}:{peer.port}
+                  </small>
+                </span>
+                <span className="status-badge">{t("settings.lanUse")}</span>
+              </button>
+            ))}
+          </div>
+        )}
+        {!discovering && discovered.length === 0 && (
+          <span className="rail-muted">{t("settings.lanNoDiscovered")}</span>
         )}
       </div>
 

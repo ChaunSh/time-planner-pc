@@ -6,8 +6,9 @@ use crate::models::{
     AppInfo, CalendarEvent, CanvasDeadline, CanvasFeedStatus, CanvasFeedSyncResult,
     CanvasImportSummary, Course, CreateCourseInput, CreateEventInput, CreateScheduleExceptionInput,
     CreateSemesterDateInput, CreateSemesterInput, DashboardState, DeviceIdentity, ImportSummary,
-    LanPeer, LanServerInfo, LanSyncResult, PairLanInput, ScheduleException, Semester, SemesterDate,
-    SyncBundle, SyncMergeSummary, UpdateCourseInput, UpdateEventInput, UpdateSemesterInput,
+    LanDiscovery, LanPeer, LanServerInfo, LanSyncResult, PairLanInput, ScheduleException, Semester,
+    SemesterDate, SyncBundle, SyncMergeSummary, UpdateCourseInput, UpdateEventInput,
+    UpdateSemesterInput,
 };
 use crate::services::canvas::{parse_canvas_ics, CanvasParseResult};
 use crate::services::canvas_feed;
@@ -222,6 +223,18 @@ pub fn lan_server_status(
     runtime: State<'_, LanRuntime>,
 ) -> Result<Option<LanServerInfo>, String> {
     crate::services::lan::server_status(&runtime)
+}
+
+#[tauri::command]
+pub async fn discover_lan_peers(
+    app: AppHandle,
+    timeout_ms: Option<u64>,
+) -> Result<Vec<LanDiscovery>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::services::lan::discover(&app, timeout_ms.unwrap_or(2500))
+    })
+    .await
+    .map_err(|error| format!("LAN discovery task failed: {error}"))?
 }
 
 #[tauri::command]

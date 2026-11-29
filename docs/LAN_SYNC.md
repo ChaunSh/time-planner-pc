@@ -3,6 +3,8 @@
 ## Current implementation (Windows)
 
 - Manual peer address + port.
+- mDNS advertisement of `_courseplanner._tcp.local.` with device ID, name and certificate
+  fingerprint; discovery returns nearby devices for one-click address/port/fingerprint fill.
 - HTTPS server on a free port from `47654` onward, bound to all interfaces.
 - Self-signed device certificate generated with `rcgen`; private key stored in Windows Credential
   Manager.
@@ -33,6 +35,7 @@ Settings → **LAN synchronization**:
 - start/stop the pairing server
 - display addresses, port, full certificate fingerprint and pairing code
 - pair by address, port, code and fingerprint
+- discover nearby devices via mDNS and fill their address/port/fingerprint
 - list paired devices, sync now, remove
 - display last sync and merge counts
 
@@ -46,12 +49,14 @@ Settings → **LAN synchronization**:
 - Tauri client sync imported the peer's schedule bundle.
 - `export_sync_bundle_since` returned only the semester updated after the cursor; an unchanged event
   was not resent.
+- mDNS discovery returned a test-advertised device with ID, name, address, port and fingerprint; the
+  Settings UI rendered it and offered a one-click fill.
 - All test peers, semesters and tombstones were removed.
 
 ## Still required
 
 - Android secure token storage and server transport (currently Windows-only).
-- mDNS discovery and QR pairing.
+- QR-code pairing.
 - Explicit replay nonce and mutual-device authentication.
 - Conflict-review UI.
 - Scheduled background sync.

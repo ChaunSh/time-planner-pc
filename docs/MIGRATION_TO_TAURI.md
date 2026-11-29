@@ -143,7 +143,7 @@ If a legacy Course Planner database is discovered later, the migration procedure
 | 7 | Port SIS parser to Rust with fixtures and tests | Parser + preview/import done; all fixtures passing |
 | 8 | Calendar day/week/month/agenda views | Four views + event create/edit/details/delete implemented; course sessions and Canvas deadlines projected into all views |
 | 9 | Canvas ICS import and deadline state | ICS parser, UID upsert, cancellation and submission preservation implemented; deadlines projected into all calendar views; Windows feed URL secure storage and automatic refresh implemented |
-| 10 | LAN pairing and incremental sync | Windows HTTPS pairing (fingerprint + code), hashed bearer tokens, certificate pinning, incremental cursor sync, LWW merge and tombstones implemented; Android transport, mDNS/QR and conflict-review UI pending |
+| 10 | LAN pairing and incremental sync | Windows HTTPS pairing (fingerprint + code), hashed bearer tokens, certificate pinning, mDNS discovery, incremental cursor sync, LWW merge and tombstones implemented; Android transport, QR pairing and conflict-review UI pending |
 | 11 | Windows email sidecar, AI, retention | Planned |
 | 12 | Windows widget and Android AppWidget | Planned |
 

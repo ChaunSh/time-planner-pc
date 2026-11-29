@@ -1407,6 +1407,51 @@
   margin-top: 14px;
 }
 
+.lan-discovery {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.lan-discovery-list {
+  display: flex;
+  flex-basis: 100%;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.lan-discovery-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 42%, transparent);
+  border-radius: var(--radius-sm);
+  background: var(--surface-container-low);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.lan-discovery-row span:nth-child(2) {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+}
+
+.lan-discovery-row strong {
+  font-size: 11px;
+}
+
+.lan-discovery-row small {
+  color: var(--on-surface-variant);
+  font-size: 9px;
+}
+
 .lan-peer-row {
   display: flex;
   align-items: center;
