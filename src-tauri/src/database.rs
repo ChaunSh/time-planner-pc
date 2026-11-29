@@ -4228,6 +4228,43 @@ mod tests {
     }
 
     #[test]
+    fn upgrading_v1_database_preserves_existing_semester_data() {
+        let mut conn = Connection::open_in_memory().expect("open in-memory database");
+        conn.execute_batch(
+            "PRAGMA foreign_keys = ON;
+             CREATE TABLE schema_migrations (
+                 version INTEGER PRIMARY KEY NOT NULL,
+                 applied_at TEXT NOT NULL
+             );",
+        )
+        .expect("migration table");
+        conn.execute_batch(MIGRATIONS[0]).expect("v1 schema");
+        conn.execute(
+            "INSERT INTO schema_migrations (version, applied_at) VALUES (1, '2026-01-01T00:00:00Z')",
+            [],
+        )
+        .expect("v1 marker");
+        conn.execute(
+            "INSERT INTO semesters
+                (id, name, academic_year, start_date, end_date, is_archived, created_at, updated_at)
+             VALUES ('legacy-semester', 'Legacy 2025', '2025-26', '2025-09-01', '2025-12-20', 0,
+                     '2025-08-01T00:00:00Z', '2025-08-01T00:00:00Z')",
+            [],
+        )
+        .expect("legacy semester");
+        migrate(&mut conn).expect("upgrade migrations");
+        assert_eq!(current_schema_version(&conn).expect("version"), 9);
+        let name: String = conn
+            .query_row(
+                "SELECT name FROM semesters WHERE id = 'legacy-semester'",
+                [],
+                |row| row.get(0),
+            )
+            .expect("preserved semester");
+        assert_eq!(name, "Legacy 2025");
+    }
+
+    #[test]
     fn teaching_week_patterns_are_normalized_and_validated() {
         assert_eq!(validate_teaching_weeks(None).unwrap(), "all");
         assert_eq!(validate_teaching_weeks(Some("ODD")).unwrap(), "odd");

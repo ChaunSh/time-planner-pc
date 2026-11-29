@@ -8,7 +8,7 @@ verified.
 | Area | Evidence |
 | --- | --- |
 | Tauri 2.13 / React 19 / TypeScript / Rust | Windows exe built and launched repeatedly |
-| SQLite schema v9 | 33 Rust tests, migration created from empty and upgraded DB |
+| SQLite schema v9 | 34 Rust tests, fresh create, v1→v9 data-preservation upgrade |
 | Semesters/courses/sessions/exceptions/academic dates | CRUD + E2E calendar verification |
 | SIS parser and import | Rust tests |
 | Calendar Week/Day/Month/Agenda | Runtime verified |

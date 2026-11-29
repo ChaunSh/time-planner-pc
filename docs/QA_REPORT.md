@@ -20,7 +20,7 @@ Details: [MIGRATION_TO_TAURI.md](MIGRATION_TO_TAURI.md).
 | TypeScript type check | `npm run build` (`tsc`) | Pass |
 | Vite production bundle | `npm run build` | Pass, 59 modules |
 | Rust compile | `cargo check` | Pass |
-| Rust tests | `cargo test` | 33 passed, 0 failed |
+| Rust tests | `cargo test` | 34 passed, 0 failed |
 | Windows mail service | `dotnet build -c Release` | Pass, 0 warnings |
 | Android Rust target | `cargo check --target aarch64-linux-android` | Pass, no APK |
 | Android widget Kotlin/resources | `:app:compileUniversalDebugKotlin` | Pass, no APK |
@@ -34,6 +34,7 @@ Details: [MIGRATION_TO_TAURI.md](MIGRATION_TO_TAURI.md).
 Rust tests cover:
 
 - Migration idempotency and all v9 tables.
+- v1 → v9 upgrade preserves an existing semester row.
 - Semester insert/list/dashboard counts.
 - Semester update, first-semester auto-activation, active switching, archive/unarchive and delete.
 - Teaching-week patterns: every week, odd, even, normalized custom ranges, and invalid inputs.
@@ -176,6 +177,9 @@ Verification after the fix:
 - Android lint initially failed on the generated TV Leanback banner/touchscreen declarations. The
   unused TV launcher was removed, touchscreen/RTL were declared explicitly, and lint then passed with
   warnings only.
+- Standalone Gradle native-lib merging is not a supported Tauri path: `rustBuildArm64Debug` requires a
+  running `tauri android build/dev` CLI options server. It failed with the expected missing
+  `cli-options-server.json`; final APK generation must go through the Tauri CLI.
 - The product version was bumped to 0.2.0; the Windows app reported 0.2.0 and the bundled sidecar
   reported service version 0.2.0 over its Named Pipe.
 - Android LAN source now shares the LAN UI and uses app-private 0600 files for TLS material/tokens;

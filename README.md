@@ -117,7 +117,7 @@ permissions.
 See [docs/QA_REPORT.md](docs/QA_REPORT.md) for the full report and known limitations.
 
 - Frontend TypeScript/Vite production build: **pass**
-- Rust `cargo check` and 28 tests: **pass**
+- Rust `cargo check` and 34 tests: **pass**
 - Windows release exe: **built and verified** (Tauri 2.13, React UI, SQLite, Canvas feed)
 - Windows installer: **not regenerated** while the overall target is in progress
 - Windows startup caveat: workspace integrity must be Medium; use
