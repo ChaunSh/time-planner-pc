@@ -116,6 +116,8 @@ Database path: Tauri `app_data_dir()/course_planner.sqlite3`.
 `class_sessions.teaching_weeks` stores one of `all`, `odd`, `even`, or a canonical range list such as
 `1-3,5-7,9`. The calendar projection computes the semester week number from the semester start date
 and filters occurrences before rendering. Migration v3 normalizes legacy `[]` values to `all`.
+Course edits send existing session IDs; retained sessions are updated in place so schedule exceptions
+remain attached, while only removed sessions are deleted (cascading their exceptions).
 Migration v4 adds `schedule_exceptions`, which is applied after recurring occurrences are expanded;
 a cancelled exception removes the occurrence, moved replaces it, and make-up adds an extra one.
 Migration v5 adds `semester_dates`; holidays suppress recurring course occurrences unless the same

@@ -68,6 +68,7 @@ export function CourseDialog({ open, semesterId, course, onClose, onSaved }: Cou
           ? [newSession()]
           : course.sessions.map((session) => ({
               key: session.id,
+              id: session.id,
               weekday: session.weekday,
               startTime: session.startTime,
               endTime: session.endTime,

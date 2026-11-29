@@ -39,7 +39,7 @@ Cross-platform academic calendar and productivity application for **Windows** an
   dates, teaching-week patterns (every/odd/even/custom ranges), color and notes; course sessions are
   projected into all calendar views.
 - Per-occurrence schedule exceptions: cancelled, moved and make-up classes; the original recurring
-  rule is never rewritten.
+  rule is never rewritten, and exceptions survive edits to retained class sessions.
 - Semester holidays, special teaching days, exam periods and academic dates; holidays suppress
   recurring classes unless overridden by a special teaching day, and academic dates appear in the
   calendar.

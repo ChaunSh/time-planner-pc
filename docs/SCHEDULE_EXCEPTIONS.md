@@ -23,6 +23,10 @@ A `schedule_exceptions` row references a class session and one original occurren
 
 `UNIQUE(class_session_id, original_date)` prevents duplicate exceptions for one occurrence.
 
+Course edits preserve the IDs of retained class sessions and update them in place. Exceptions
+therefore survive editing a course's name, room or time. Removing a session deletes only that
+session's exceptions. Creating a new session starts with no exceptions.
+
 ## Validation
 
 - Original date must be `YYYY-MM-DD`.

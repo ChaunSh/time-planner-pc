@@ -34,6 +34,8 @@ Rust tests cover:
 - Semester update, first-semester auto-activation, active switching, archive/unarchive and delete.
 - Teaching-week patterns: every week, odd, even, normalized custom ranges, and invalid inputs.
 - Schedule exceptions: cancelled/moved creation, duplicate rejection, list and delete.
+- Course edits retain existing session IDs and their schedule exceptions; removing sessions cascades
+  only those sessions' exceptions.
 - Academic dates: holiday/exam creation, list, invalid range rejection, delete.
 - Manual course creation with multiple sessions, transactional update, delete, and time/weekday validation.
 - Invalid date range and duplicate semester rejection.
@@ -117,6 +119,9 @@ Verification after the fix:
   and showed a holiday all-day chip; adding a special teaching day on the same date restored the
   course while keeping both chips. The academic dates dialog rendered all four types. Test data was
   removed.
+- Course/session linkage was verified through the running Tauri app: editing a course with an
+  existing session ID updated the room/name while the cancelled occurrence exception remained
+  attached. Test data was removed.
 
 **Status: Windows build + interactive runtime = verified on this host.**
 

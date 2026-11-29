@@ -160,6 +160,7 @@ export interface Course {
 }
 
 export interface CourseSessionInput {
+  id?: string | null;
   weekday: number;
   startTime: string;
   endTime: string;

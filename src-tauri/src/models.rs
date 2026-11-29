@@ -142,6 +142,7 @@ pub struct Course {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CourseSessionInput {
+    pub id: Option<String>,
     pub weekday: i64,
     pub start_time: String,
     pub end_time: String,

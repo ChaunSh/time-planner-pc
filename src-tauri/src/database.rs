@@ -356,10 +356,78 @@ impl Database {
                 ],
             )
             .map_err(|error| format!("Cannot update course: {error}"))?;
-        transaction
-            .execute("DELETE FROM class_sessions WHERE course_id = ?1", params![input.id])
-            .map_err(|error| format!("Cannot replace class sessions: {error}"))?;
-        let sessions = insert_course_sessions(&transaction, &input.id, &course_input.sessions, &now)?;
+
+        let existing_ids: HashSet<String> = {
+            let mut statement = transaction
+                .prepare("SELECT id FROM class_sessions WHERE course_id = ?1")
+                .map_err(|error| format!("Cannot prepare class sessions: {error}"))?;
+            statement
+                .query_map(params![input.id], |row| row.get::<_, String>(0))
+                .map_err(|error| format!("Cannot read class sessions: {error}"))?
+                .collect::<Result<HashSet<_>, _>>()
+                .map_err(|error| format!("Cannot decode class sessions: {error}"))?
+        };
+        let mut kept_ids = HashSet::new();
+        let mut sessions = Vec::with_capacity(course_input.sessions.len());
+        for session in &course_input.sessions {
+            if let Some(session_id) = &session.id {
+                if !existing_ids.contains(session_id) {
+                    return Err("A class session does not belong to this course".to_string());
+                }
+                if !kept_ids.insert(session_id.clone()) {
+                    return Err("Duplicate class session in course update".to_string());
+                }
+                transaction
+                    .execute(
+                        "UPDATE class_sessions
+                         SET weekday = ?1, start_time = ?2, end_time = ?3, classroom = ?4,
+                             first_date = ?5, last_date = ?6, teaching_weeks = ?7, updated_at = ?8
+                         WHERE id = ?9 AND course_id = ?10",
+                        params![
+                            session.weekday,
+                            &session.start_time,
+                            &session.end_time,
+                            session.classroom.as_deref(),
+                            session.first_date.as_deref(),
+                            session.last_date.as_deref(),
+                            session.teaching_weeks.as_deref().unwrap_or("all"),
+                            &now,
+                            session_id,
+                            &input.id
+                        ],
+                    )
+                    .map_err(|error| format!("Cannot update class session: {error}"))?;
+                sessions.push(ClassSession {
+                    id: session_id.clone(),
+                    course_id: input.id.clone(),
+                    weekday: session.weekday,
+                    start_time: session.start_time.clone(),
+                    end_time: session.end_time.clone(),
+                    classroom: session.classroom.clone(),
+                    first_date: session.first_date.clone(),
+                    last_date: session.last_date.clone(),
+                    teaching_weeks: session
+                        .teaching_weeks
+                        .clone()
+                        .unwrap_or_else(|| "all".to_string()),
+                });
+            } else {
+                sessions.extend(insert_course_sessions(
+                    &transaction,
+                    &input.id,
+                    std::slice::from_ref(session),
+                    &now,
+                )?);
+            }
+        }
+        for stale_id in existing_ids.difference(&kept_ids) {
+            transaction
+                .execute(
+                    "DELETE FROM class_sessions WHERE id = ?1 AND course_id = ?2",
+                    params![stale_id, &input.id],
+                )
+                .map_err(|error| format!("Cannot remove old class session: {error}"))?;
+        }
         transaction
             .commit()
             .map_err(|error| format!("Cannot commit course update: {error}"))?;
@@ -2207,6 +2275,7 @@ mod tests {
                     notes: Some("Bring a laptop".to_string()),
                     sessions: vec![
                         CourseSessionInput {
+                            id: None,
                             weekday: 2,
                             start_time: "09:00".to_string(),
                             end_time: "10:30".to_string(),
@@ -2216,6 +2285,7 @@ mod tests {
                             teaching_weeks: Some("odd".to_string()),
                         },
                         CourseSessionInput {
+                            id: None,
                             weekday: 4,
                             start_time: "14:00".to_string(),
                             end_time: "15:30".to_string(),
@@ -2251,6 +2321,7 @@ mod tests {
                     color: None,
                     notes: None,
                     sessions: vec![CourseSessionInput {
+                        id: Some(course.sessions[0].id.clone()),
                         weekday: 3,
                         start_time: "11:00".to_string(),
                         end_time: "12:00".to_string(),
@@ -2265,7 +2336,78 @@ mod tests {
         assert_eq!(updated.name, "Programming Fundamentals II");
         assert_eq!(updated.sessions.len(), 1);
         assert_eq!(updated.sessions[0].weekday, 3);
+        assert_eq!(updated.sessions[0].id, course.sessions[0].id);
         assert_eq!(updated.color.as_deref(), Some("#4F46E5"));
+
+        let preserved_session_id = updated.sessions[0].id.clone();
+        database
+            .create_schedule_exception(CreateScheduleExceptionInput {
+                class_session_id: preserved_session_id.clone(),
+                original_date: "2026-09-08".to_string(),
+                exception_type: "cancelled".to_string(),
+                new_date: None,
+                new_start_time: None,
+                new_end_time: None,
+                new_classroom: None,
+                note: None,
+            })
+            .expect("create exception");
+        let updated_again = database
+            .update_course(UpdateCourseInput {
+                id: updated.id.clone(),
+                course: CourseWriteInput {
+                    code: Some("COMP 102".to_string()),
+                    name: "Programming Fundamentals III".to_string(),
+                    section: None,
+                    component: None,
+                    credits: None,
+                    grading_basis: None,
+                    instructor: None,
+                    color: None,
+                    notes: None,
+                    sessions: vec![CourseSessionInput {
+                        id: Some(preserved_session_id),
+                        weekday: 3,
+                        start_time: "11:00".to_string(),
+                        end_time: "12:00".to_string(),
+                        classroom: Some("Room 203".to_string()),
+                        first_date: None,
+                        last_date: None,
+                        teaching_weeks: Some("all".to_string()),
+                    }],
+                },
+            })
+            .expect("update course without dropping session");
+        assert_eq!(updated_again.sessions[0].classroom.as_deref(), Some("Room 203"));
+        assert_eq!(
+            database
+                .list_schedule_exceptions(Some(&semester.id))
+                .expect("list preserved exceptions")
+                .len(),
+            1
+        );
+
+        database
+            .update_course(UpdateCourseInput {
+                id: updated.id.clone(),
+                course: CourseWriteInput {
+                    code: Some("COMP 102".to_string()),
+                    name: "Programming Fundamentals IV".to_string(),
+                    section: None,
+                    component: None,
+                    credits: None,
+                    grading_basis: None,
+                    instructor: None,
+                    color: None,
+                    notes: None,
+                    sessions: vec![],
+                },
+            })
+            .expect("remove all sessions");
+        assert!(database
+            .list_schedule_exceptions(Some(&semester.id))
+            .expect("list removed session exceptions")
+            .is_empty());
 
         database.delete_course(&course.id).expect("delete course");
         assert!(database.list_courses(&semester.id).expect("list").is_empty());
@@ -2302,6 +2444,7 @@ mod tests {
             semester_id: semester.id.clone(),
             course: CourseWriteInput {
                 sessions: vec![CourseSessionInput {
+                    id: None,
                     weekday: 9,
                     start_time: "09:00".to_string(),
                     end_time: "10:00".to_string(),
@@ -2319,6 +2462,7 @@ mod tests {
             semester_id: semester.id,
             course: CourseWriteInput {
                 sessions: vec![CourseSessionInput {
+                    id: None,
                     weekday: 1,
                     start_time: "10:00".to_string(),
                     end_time: "09:00".to_string(),
@@ -2358,6 +2502,7 @@ mod tests {
                     color: None,
                     notes: None,
                     sessions: vec![CourseSessionInput {
+                        id: None,
                         weekday: 2,
                         start_time: "09:00".to_string(),
                         end_time: "10:00".to_string(),
