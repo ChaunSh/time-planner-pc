@@ -15,6 +15,8 @@ const ALLOWED_METHODS: &[&str] = &[
     "sync_now",
     "get_retention",
     "set_retention",
+    "get_sync_status",
+    "set_sync_interval",
     "cleanup",
     "cache_stats",
     "list_cached_emails",

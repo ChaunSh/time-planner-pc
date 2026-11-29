@@ -20,6 +20,7 @@ internal sealed class MailSettings
     public int EmailRetentionDays { get; set; } = 30;
     public int RawAiRetentionDays { get; set; } = 30;
     public bool AutomaticCleanup { get; set; } = true;
+    public int SyncIntervalMinutes { get; set; } = 15;
 }
 
 internal static class Program
@@ -43,6 +44,10 @@ internal static class Program
         "offline_access",
     };
     private static readonly object AuthSync = new();
+    private static readonly SemaphoreSlim SyncGate = new(1, 1);
+    private static CancellationTokenSource? BackgroundCts;
+    private static DateTimeOffset? NextSyncAt;
+    private static bool SyncInProgress;
     private static bool AuthInProgress;
     private static string? PendingUserCode;
     private static string? PendingVerificationUrl;
@@ -64,6 +69,8 @@ internal static class Program
 
         Directory.CreateDirectory(SettingsDirectory);
         Store.Initialize();
+        BackgroundCts = new CancellationTokenSource();
+        _ = BackgroundLoopAsync(BackgroundCts.Token);
         PipeName = pipeName;
         Console.Error.WriteLine($"Course Planner mail service v{ServiceVersion} listening on {pipeName}");
         while (true)
@@ -83,6 +90,8 @@ internal static class Program
                 break;
             }
         }
+        BackgroundCts?.Cancel();
+        BackgroundCts?.Dispose();
         Console.Error.WriteLine("Course Planner mail service stopped");
         return 0;
     }
@@ -162,19 +171,15 @@ internal static class Program
                 case "set_retention":
                     result = SetRetention(parameters);
                     break;
+                case "get_sync_status":
+                    result = SyncStatus();
+                    break;
+                case "set_sync_interval":
+                    result = SetSyncInterval(parameters);
+                    break;
                 case "cleanup":
                     var cleanupSettings = LoadSettings();
-                    var deletedEmails = Store.DeleteOlderThan(cleanupSettings.EmailRetentionDays);
-                    var cleanedAt = DateTimeOffset.UtcNow.ToString("o");
-                    Store.SetMeta("last_cleanup_at", cleanedAt);
-                    result = new JsonObject
-                    {
-                        ["deletedEmails"] = deletedEmails,
-                        ["deletedAttachments"] = 0,
-                        ["deletedRawAiRecords"] = 0,
-                        ["cleanedAt"] = cleanedAt,
-                        ["remainingEmails"] = Store.Count(),
-                    };
+                    result = PerformCleanup(cleanupSettings);
                     break;
                 case "cache_stats":
                     result = new JsonObject
@@ -366,6 +371,9 @@ internal static class Program
                 ["userCode"] = PendingUserCode,
                 ["verificationUrl"] = PendingVerificationUrl,
                 ["expiresAt"] = PendingExpiresAt?.ToString("o"),
+                ["syncInProgress"] = SyncInProgress,
+                ["nextSyncAt"] = NextSyncAt?.ToString("o"),
+                ["syncIntervalMinutes"] = settings.SyncIntervalMinutes,
                 ["message"] = PendingAuthError
                     ?? (AuthInProgress
                         ? "Enter the device code in the Microsoft sign-in page"
@@ -498,7 +506,123 @@ internal static class Program
         return new JsonObject { ["signedOut"] = true };
     }
 
+    private static JsonNode SyncStatus()
+    {
+        var settings = LoadSettings();
+        return new JsonObject
+        {
+            ["intervalMinutes"] = settings.SyncIntervalMinutes,
+            ["lastSyncAt"] = Store.GetMeta("last_sync_at"),
+            ["nextSyncAt"] = NextSyncAt?.ToString("o"),
+            ["inProgress"] = SyncInProgress,
+            ["configured"] = !string.IsNullOrWhiteSpace(settings.ClientId)
+                && !string.IsNullOrWhiteSpace(settings.Tenant),
+        };
+    }
+
+    private static JsonNode SetSyncInterval(JsonElement parameters)
+    {
+        var settings = LoadSettings();
+        var interval = ReadInt(parameters, "intervalMinutes", settings.SyncIntervalMinutes);
+        if (interval is < 1 or > 1440)
+        {
+            throw new ArgumentException("Sync interval must be between 1 and 1440 minutes");
+        }
+        settings.SyncIntervalMinutes = interval;
+        SaveSettings(settings);
+        NextSyncAt = DateTimeOffset.UtcNow.AddMinutes(interval);
+        return SyncStatus();
+    }
+
+    private static JsonNode PerformCleanup(MailSettings settings)
+    {
+        var deletedEmails = Store.DeleteOlderThan(settings.EmailRetentionDays);
+        var cleanedAt = DateTimeOffset.UtcNow.ToString("o");
+        Store.SetMeta("last_cleanup_at", cleanedAt);
+        return new JsonObject
+        {
+            ["deletedEmails"] = deletedEmails,
+            ["deletedAttachments"] = 0,
+            ["deletedRawAiRecords"] = 0,
+            ["cleanedAt"] = cleanedAt,
+            ["remainingEmails"] = Store.Count(),
+        };
+    }
+
+    private static async Task BackgroundLoopAsync(CancellationToken token)
+    {
+        try
+        {
+            await Task.Delay(TimeSpan.FromSeconds(5), token);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        while (!token.IsCancellationRequested)
+        {
+            var settings = LoadSettings();
+            NextSyncAt = DateTimeOffset.UtcNow.AddMinutes(settings.SyncIntervalMinutes);
+            try
+            {
+                if (!string.IsNullOrWhiteSpace(settings.ClientId)
+                    && !string.IsNullOrWhiteSpace(settings.Tenant))
+                {
+                    var app = BuildMsalApp(settings);
+                    var account = (await app.GetAccountsAsync()).FirstOrDefault();
+                    if (account is not null)
+                    {
+                        await SyncNowAsync();
+                        if (settings.AutomaticCleanup)
+                        {
+                            var lastCleanup = Store.GetMeta("last_cleanup_at");
+                            var due = string.IsNullOrWhiteSpace(lastCleanup)
+                                || !DateTimeOffset.TryParse(lastCleanup, out var parsed)
+                                || parsed < DateTimeOffset.UtcNow.AddHours(-24);
+                            if (due)
+                            {
+                                PerformCleanup(settings);
+                            }
+                        }
+                    }
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            catch (Exception)
+            {
+                // Background sync failures are retried at the next interval.
+            }
+
+            try
+            {
+                await Task.Delay(TimeSpan.FromMinutes(settings.SyncIntervalMinutes), token);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+        }
+    }
+
     private static async Task<JsonNode> SyncNowAsync()
+    {
+        await SyncGate.WaitAsync();
+        SyncInProgress = true;
+        try
+        {
+            return await SyncNowCoreAsync();
+        }
+        finally
+        {
+            SyncInProgress = false;
+            SyncGate.Release();
+        }
+    }
+
+    private static async Task<JsonNode> SyncNowCoreAsync()
     {
         var settings = LoadSettings();
         if (string.IsNullOrWhiteSpace(settings.ClientId) || string.IsNullOrWhiteSpace(settings.Tenant))

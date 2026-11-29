@@ -47,11 +47,22 @@ Failure:
 | `sync_now` | IMAP envelope metadata for the ten most recent Inbox messages |
 | `get_retention` | Email days, raw AI days, automatic cleanup |
 | `set_retention` | Validate and persist retention (1–3650 days) |
+| `get_sync_status` | Background interval, last/next sync, in-progress state |
+| `set_sync_interval` | Validate and persist 1–1440 minute background interval |
 | `cleanup` | Delete cached envelope metadata/body older than the email retention window |
 | `cache_stats` | Cached email count, last sync and last cleanup |
 | `list_cached_emails` | Cached envelope metadata for the AI review page |
 | `read_cached_email` | Body text for a cached UID (returned only to the Rust backend) |
 | `shutdown` | Graceful service stop |
+
+## Background sync
+
+- Startup delay then a repeating loop with a configurable 1–1440 minute interval (default 15).
+- Only runs when a public client is configured and MSAL has an account.
+- Sync is serialized with a semaphore; concurrent IPC `sync_now` calls do not overlap.
+- After a successful sync, automatic cleanup runs at most once every 24 hours when enabled.
+- Failures are caught and retried at the next interval.
+- `get_sync_status` exposes `intervalMinutes`, `lastSyncAt`, `nextSyncAt`, `inProgress`, `configured`.
 
 ## Storage
 
@@ -69,10 +80,10 @@ Failure:
 ## Current limitations
 
 This round implements the process boundary, lifecycle, health, configuration, MSAL device-code
-authentication, DPAPI token persistence, IMAP Inbox metadata/body-text caching, cache statistics,
-retention cleanup and cached-email AI analysis. **Attachments, HTML rendering, body search, background
-sync and raw-AI retention cleanup are not implemented yet.** The UI says when a mailbox is not signed
-in and never claims that a mailbox is connected without a real account.
+authentication, DPAPI token persistence, IMAP Inbox metadata/body-text caching, scheduled background
+sync, cache statistics, retention cleanup and cached-email AI analysis. **Attachments, HTML rendering,
+body search and raw-AI retention cleanup are not implemented yet.** The UI says when a mailbox is not
+signed in and never claims that a mailbox is connected without a real account.
 
 A real Microsoft 365 sign-in could not be executed in the build environment because no tenant/client
 ID or account credentials were provided. The unauthenticated/error paths, seeded-cache AI pipeline

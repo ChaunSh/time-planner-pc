@@ -1871,6 +1871,21 @@
   font-size: 10px;
 }
 
+.mail-sync-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid color-mix(in srgb, var(--outline-variant) 35%, transparent);
+}
+
+.mail-sync-row .rail-muted {
+  align-self: center;
+  font-size: 10px;
+}
+
 .mail-toggle {
   display: flex;
   align-items: center;

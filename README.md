@@ -48,8 +48,9 @@ Cross-platform academic calendar and productivity application for **Windows** an
   bearer tokens, certificate pinning, manual peer address, mDNS discovery and incremental cursor
   sync.
 - Windows-only .NET 10 mail sidecar: per-user Named Pipe IPC, MSAL device-code authentication with
-  DPAPI token persistence, IMAP Inbox metadata + body-text SQLite cache, retention cleanup and cache
-  statistics. Attachments, background sync and real tenant login verification remain pending.
+  DPAPI token persistence, IMAP Inbox metadata + body-text SQLite cache, scheduled background sync,
+  retention cleanup and cache statistics. Attachments and real tenant login verification remain
+  pending.
 - Windows-only AI activity review: OpenAI-compatible extraction from pasted text or cached email
   bodies, API key in Windows Credential Manager, structured pending suggestions, explicit accept/reject,
   calendar event creation only after approval, and hash-only audit runs. Hosted-provider verification

@@ -175,6 +175,10 @@ Verification after the fix:
   `list_cached_mail` exposed the cached message, `analyze_cached_email` read its body through the
   named pipe, produced email-sourced suggestions, and accepting one created an event. The seeded
   email, suggestions, runs and event were removed afterward.
+- Background sync scheduling was verified at the IPC level without an account: `get_sync_status`
+  reported the interval, no last sync and the next attempt; changing the interval to 20 minutes was
+  persisted; cleanup returned zero deletions. Actual signed-in background IMAP sync remains
+  unverified because no Microsoft account was available.
 - mDNS discovery was verified with a temporary advertised `_courseplanner._tcp.local.` service; the
   Tauri discovery command and Settings UI returned ID, name, address, port and fingerprint, and the
   “Use” action filled the pairing form.

@@ -10,6 +10,7 @@ import type {
   MailRetention,
   MailServiceStatus,
   MailSyncResult,
+  MailSyncStatus,
 } from "../types";
 
 const emptyConfig: MailConfig = {
@@ -19,6 +20,7 @@ const emptyConfig: MailConfig = {
   emailRetentionDays: 30,
   rawAiRetentionDays: 30,
   automaticCleanup: true,
+  syncIntervalMinutes: 15,
 };
 
 export function MailSettingsCard() {
@@ -29,6 +31,7 @@ export function MailSettingsCard() {
   const [auth, setAuth] = useState<MailAuthStatus | null>(null);
   const [retention, setRetention] = useState<MailRetention | null>(null);
   const [cacheStats, setCacheStats] = useState<MailCacheStats | null>(null);
+  const [syncStatus, setSyncStatus] = useState<MailSyncStatus | null>(null);
   const [syncResult, setSyncResult] = useState<MailSyncResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -43,10 +46,12 @@ export function MailSettingsCard() {
       const nextAuth = await api.mailServiceCall<MailAuthStatus>("auth_status");
       const nextRetention = await api.mailServiceCall<MailRetention>("get_retention");
       const nextCacheStats = await api.mailServiceCall<MailCacheStats>("cache_stats");
+      const nextSyncStatus = await api.mailServiceCall<MailSyncStatus>("get_sync_status");
       setConfig(nextConfig);
       setAuth(nextAuth);
       setRetention(nextRetention);
       setCacheStats(nextCacheStats);
+      setSyncStatus(nextSyncStatus);
     } catch (cause) {
       setError(errorMessage(cause));
     }
@@ -115,6 +120,16 @@ export function MailSettingsCard() {
       await api.mailServiceCall("cleanup");
       setCacheStats(await api.mailServiceCall<MailCacheStats>("cache_stats"));
       setNotice(t("settings.mailCleanupDone"));
+    });
+
+  const saveSyncInterval = () =>
+    run(async () => {
+      const status = await api.mailServiceCall<MailSyncStatus>("set_sync_interval", {
+        intervalMinutes: config.syncIntervalMinutes,
+      });
+      setSyncStatus(status);
+      setConfig({ ...config, syncIntervalMinutes: status.intervalMinutes });
+      setNotice(t("settings.mailSyncIntervalSaved"));
     });
 
   const refreshAuth = () =>
@@ -353,6 +368,31 @@ export function MailSettingsCard() {
               ? ` · ${t("settings.mailCacheLastCleanup", { time: new Date(cacheStats.lastCleanupAt).toLocaleString() })}`
               : ""}
           </p>
+
+          <div className="mail-sync-row">
+            <label className="field field--narrow">
+              <span>{t("settings.mailSyncInterval")}</span>
+              <input
+                type="number"
+                min={1}
+                max={1440}
+                value={config.syncIntervalMinutes}
+                onChange={(event) =>
+                  setConfig({ ...config, syncIntervalMinutes: Number(event.target.value) })
+                }
+              />
+            </label>
+            <button className="btn btn--tonal btn--compact" type="button" onClick={() => void saveSyncInterval()} disabled={busy}>
+              {t("settings.mailSaveSyncInterval")}
+            </button>
+            <span className="rail-muted">
+              {syncStatus?.nextSyncAt
+                ? t("settings.mailNextSync", {
+                    time: new Date(syncStatus.nextSyncAt).toLocaleString(),
+                  })
+                : t("settings.mailSyncIdle")}
+            </span>
+          </div>
         </>
       )}
 

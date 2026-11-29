@@ -168,6 +168,15 @@ export interface MailConfig {
   emailRetentionDays: number;
   rawAiRetentionDays: number;
   automaticCleanup: boolean;
+  syncIntervalMinutes: number;
+}
+
+export interface MailSyncStatus {
+  intervalMinutes: number;
+  lastSyncAt?: string | null;
+  nextSyncAt?: string | null;
+  inProgress: boolean;
+  configured: boolean;
 }
 
 export interface MailAuthStatus {
