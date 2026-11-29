@@ -685,6 +685,14 @@
   opacity: 0.62;
 }
 
+.calendar-event.is-clickable {
+  cursor: pointer;
+}
+
+.all-day-chip {
+  cursor: pointer;
+}
+
 .now-line {
   position: absolute;
   right: 0;
@@ -2813,6 +2821,12 @@
 .agenda-row:hover .agenda-delete,
 .agenda-delete:focus-visible {
   opacity: 1;
+}
+
+@media (hover: none) {
+  .agenda-delete {
+    opacity: 1;
+  }
 }
 
 /* Canvas feed */

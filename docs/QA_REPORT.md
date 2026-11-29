@@ -101,6 +101,9 @@ Verification after the fix:
 - Manual course lifecycle was exercised through the running Tauri app: create with one session,
   list/dashboard counts, update name/room, and confirm the recurring session rendered in the Week
   calendar at the correct day/time. Test data was removed.
+- Event editing was exercised through the running Tauri app: clicking a Week event opened the edit
+  dialog with populated title, type and times; backend update moved it and preserved completion
+  state. Test data was removed.
 
 **Status: Windows build + interactive runtime = verified on this host.**
 

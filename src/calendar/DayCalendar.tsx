@@ -13,9 +13,10 @@ interface DayCalendarProps {
   events: CalendarEvent[];
   onAddEvent: () => void;
   onToggleComplete: (event: CalendarEvent) => void;
+  onSelectEvent: (event: CalendarEvent) => void;
 }
 
-export function DayCalendar({ day, events, onAddEvent, onToggleComplete }: DayCalendarProps) {
+export function DayCalendar({ day, events, onAddEvent, onToggleComplete, onSelectEvent }: DayCalendarProps) {
   const { language, t } = usePreferences();
   const locale = language === "zh" ? "zh-CN" : "en-US";
   const today = new Date();
@@ -98,13 +99,25 @@ export function DayCalendar({ day, events, onAddEvent, onToggleComplete }: DayCa
           {timed.map(({ event, top, height }) => (
             <article
               key={event.id}
-              className={`calendar-event calendar-event--${event.eventType}${event.completed ? " is-completed" : ""}`}
+              className={`calendar-event calendar-event--${event.eventType}${event.completed ? " is-completed" : ""}${event.source !== "course" ? " is-clickable" : ""}`}
               style={{ top, height }}
+              role={event.source !== "course" ? "button" : undefined}
+              tabIndex={event.source !== "course" ? 0 : undefined}
+              onClick={() => onSelectEvent(event)}
+              onKeyDown={(keyboardEvent) => {
+                if (keyboardEvent.key === "Enter" || keyboardEvent.key === " ") {
+                  keyboardEvent.preventDefault();
+                  onSelectEvent(event);
+                }
+              }}
             >
               <button
                 type="button"
                 className="event-check"
-                onClick={() => onToggleComplete(event)}
+                onClick={(clickEvent) => {
+                  clickEvent.stopPropagation();
+                  onToggleComplete(event);
+                }}
                 aria-label={t("calendar.toggleComplete")}
                 aria-pressed={event.completed}
                 style={event.source === "course" ? { visibility: "hidden" } : undefined}

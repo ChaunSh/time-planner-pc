@@ -7,9 +7,10 @@ import type { CalendarEvent } from "../types";
 interface EventDialogProps {
   open: boolean;
   semesterId?: string | null;
+  event?: CalendarEvent | null;
   initialDate?: Date;
   onClose: () => void;
-  onCreated: (event: CalendarEvent) => void;
+  onSaved: (event: CalendarEvent) => void;
 }
 
 function toDateTimeInput(date: Date): string {
@@ -44,9 +45,10 @@ function toRfc3339(input: string, endOfDay: boolean): string {
 export function EventDialog({
   open,
   semesterId,
+  event,
   initialDate,
   onClose,
-  onCreated,
+  onSaved,
 }: EventDialogProps) {
   const { t } = usePreferences();
   const initialStart = initialDate ?? new Date();
@@ -67,6 +69,16 @@ export function EventDialog({
   useEffect(() => {
     if (!open) return;
     setError(null);
+    if (event) {
+      setTitle(event.title);
+      setEventType(event.eventType);
+      setAllDay(event.allDay);
+      setStart(toDateTimeInput(new Date(event.startAt)));
+      setEnd(toDateTimeInput(new Date(event.endAt)));
+      setLocation(event.location ?? "");
+      setDescription(event.description ?? "");
+      return;
+    }
     const base = initialDate ?? new Date();
     setTitle("");
     setEventType("personal");
@@ -77,7 +89,7 @@ export function EventDialog({
     setEnd(toDateTimeInput(endValue));
     setLocation("");
     setDescription("");
-  }, [open, initialDate]);
+  }, [open, initialDate, event]);
 
   useEffect(() => {
     if (!open) return;
@@ -90,12 +102,12 @@ export function EventDialog({
 
   if (!open) return null;
 
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
+  const submit = async (submitEvent: FormEvent) => {
+    submitEvent.preventDefault();
     setBusy(true);
     setError(null);
     try {
-      const created = await api.createEvent({
+      const payload = {
         semesterId: semesterId ?? null,
         title,
         description: description || null,
@@ -104,8 +116,11 @@ export function EventDialog({
         endAt: toRfc3339(allDay ? end.slice(0, 10) : end, allDay),
         allDay,
         eventType,
-      });
-      onCreated(created);
+      };
+      const saved = event
+        ? await api.updateEvent({ ...payload, id: event.id })
+        : await api.createEvent(payload);
+      onSaved(saved);
       onClose();
     } catch (cause) {
       setError(errorMessage(cause));
@@ -133,8 +148,8 @@ export function EventDialog({
             <span className="dialog__icon dialog__icon--secondary">
               <Icon name="calendar" size={22} />
             </span>
-            <h2 id="event-dialog-title">{t("calendar.addEvent")}</h2>
-            <p>{t("calendar.eventHint")}</p>
+            <h2 id="event-dialog-title">{event ? t("calendar.editEvent") : t("calendar.addEvent")}</h2>
+            <p>{event ? t("calendar.editEventHint") : t("calendar.eventHint")}</p>
           </div>
           <button
             type="button"
@@ -235,7 +250,11 @@ export function EventDialog({
               {t("common.cancel")}
             </button>
             <button className="btn btn--filled" type="submit" disabled={busy}>
-              {busy ? t("calendar.creatingEvent") : t("calendar.createEvent")}
+              {busy
+                ? t("calendar.creatingEvent")
+                : event
+                  ? t("calendar.saveEvent")
+                  : t("calendar.createEvent")}
             </button>
           </footer>
         </form>

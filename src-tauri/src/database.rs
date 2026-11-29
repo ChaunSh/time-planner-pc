@@ -10,7 +10,8 @@ use uuid::Uuid;
 use crate::models::{
     CalendarEvent, CanvasDeadline, CanvasImportSummary, ClassSession, Course, CourseSessionInput,
     CourseWriteInput, CreateCourseInput, CreateEventInput, CreateSemesterInput, DashboardState,
-    EntityCounts, ImportSummary, Semester, UpdateCourseInput, UpdateSemesterInput,
+    EntityCounts, ImportSummary, Semester, UpdateCourseInput, UpdateEventInput,
+    UpdateSemesterInput,
 };
 use crate::services::canvas::parse_canvas_ics;
 use crate::services::sis::SisCourse;
@@ -755,25 +756,15 @@ impl Database {
     }
 
     pub fn create_event(&self, input: CreateEventInput) -> Result<CalendarEvent, String> {
-        let title = input.title.trim().to_string();
-        if title.is_empty() {
-            return Err("Event title is required".to_string());
-        }
-        if title.chars().count() > 200 {
-            return Err("Event title must be 200 characters or fewer".to_string());
-        }
-
-        let event_type = match input.event_type.as_str() {
-            "course" | "personal" | "deadline" | "exam" => input.event_type,
-            _ => return Err("Unsupported event type".to_string()),
-        };
-        let start = DateTime::parse_from_rfc3339(input.start_at.trim())
-            .map_err(|_| "Start time must be an RFC 3339 date-time".to_string())?;
-        let end = DateTime::parse_from_rfc3339(input.end_at.trim())
-            .map_err(|_| "End time must be an RFC 3339 date-time".to_string())?;
-        if end <= start {
-            return Err("End time must be later than start time".to_string());
-        }
+        let values = validate_event_values(
+            &input.title,
+            &input.event_type,
+            &input.start_at,
+            &input.end_at,
+            input.all_day,
+            input.location.as_deref(),
+            input.description.as_deref(),
+        )?;
 
         let conn = self
             .conn
@@ -795,14 +786,14 @@ impl Database {
 
         let event = CalendarEvent {
             id: Uuid::new_v4().to_string(),
-            title,
-            start_at: start.to_rfc3339(),
-            end_at: end.to_rfc3339(),
-            all_day: input.all_day,
-            event_type,
+            title: values.title,
+            start_at: values.start_at,
+            end_at: values.end_at,
+            all_day: values.all_day,
+            event_type: values.event_type,
             completed: false,
-            location: input.location.and_then(non_empty),
-            description: input.description.and_then(non_empty),
+            location: values.location,
+            description: values.description,
         };
         let now = Utc::now().to_rfc3339();
 
@@ -828,6 +819,76 @@ impl Database {
         .map_err(|error| format!("Cannot create event: {error}"))?;
 
         Ok(event)
+    }
+
+    pub fn update_event(&self, input: UpdateEventInput) -> Result<CalendarEvent, String> {
+        let values = validate_event_values(
+            &input.title,
+            &input.event_type,
+            &input.start_at,
+            &input.end_at,
+            input.all_day,
+            input.location.as_deref(),
+            input.description.as_deref(),
+        )?;
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| "Local database lock is unavailable".to_string())?;
+        let completed = conn
+            .query_row(
+                "SELECT completed FROM calendar_events WHERE id = ?1",
+                params![input.id],
+                |row| row.get::<_, i64>(0),
+            )
+            .optional()
+            .map_err(|error| format!("Cannot read event: {error}"))?
+            .ok_or_else(|| "Event not found".to_string())?;
+
+        if let Some(semester_id) = &input.semester_id {
+            let exists: i64 = conn
+                .query_row(
+                    "SELECT COUNT(*) FROM semesters WHERE id = ?1",
+                    [semester_id],
+                    |row| row.get(0),
+                )
+                .map_err(|error| format!("Cannot verify semester: {error}"))?;
+            if exists == 0 {
+                return Err("The selected semester does not exist.".to_string());
+            }
+        }
+
+        conn.execute(
+            "UPDATE calendar_events
+             SET semester_id = ?1, title = ?2, description = ?3, location = ?4,
+                 start_at = ?5, end_at = ?6, all_day = ?7, event_type = ?8, updated_at = ?9
+             WHERE id = ?10",
+            params![
+                input.semester_id,
+                &values.title,
+                values.description.as_deref(),
+                values.location.as_deref(),
+                &values.start_at,
+                &values.end_at,
+                values.all_day as i64,
+                &values.event_type,
+                Utc::now().to_rfc3339(),
+                &input.id
+            ],
+        )
+        .map_err(|error| format!("Cannot update event: {error}"))?;
+
+        Ok(CalendarEvent {
+            id: input.id,
+            title: values.title,
+            start_at: values.start_at,
+            end_at: values.end_at,
+            all_day: values.all_day,
+            event_type: values.event_type,
+            completed: completed != 0,
+            location: values.location,
+            description: values.description,
+        })
     }
 
     pub fn set_event_completed(&self, event_id: &str, completed: bool) -> Result<(), String> {
@@ -1409,13 +1470,66 @@ fn read_events(conn: &Connection, semester_id: Option<&str>) -> Result<Vec<Calen
         .map_err(|error| format!("Cannot decode events: {error}"))
 }
 
-fn non_empty(value: String) -> Option<String> {
-    let value = value.trim().to_string();
-    if value.is_empty() {
-        None
-    } else {
-        Some(value)
+struct EventValues {
+    title: String,
+    event_type: String,
+    start_at: String,
+    end_at: String,
+    all_day: bool,
+    location: Option<String>,
+    description: Option<String>,
+}
+
+fn validate_event_values(
+    title: &str,
+    event_type: &str,
+    start_at: &str,
+    end_at: &str,
+    all_day: bool,
+    location: Option<&str>,
+    description: Option<&str>,
+) -> Result<EventValues, String> {
+    let title = title.trim().to_string();
+    if title.is_empty() {
+        return Err("Event title is required".to_string());
     }
+    if title.chars().count() > 200 {
+        return Err("Event title must be 200 characters or fewer".to_string());
+    }
+    let event_type = match event_type {
+        "course" | "personal" | "deadline" | "exam" => event_type.to_string(),
+        _ => return Err("Unsupported event type".to_string()),
+    };
+    let start = DateTime::parse_from_rfc3339(start_at.trim())
+        .map_err(|_| "Start time must be an RFC 3339 date-time".to_string())?;
+    let end = DateTime::parse_from_rfc3339(end_at.trim())
+        .map_err(|_| "End time must be an RFC 3339 date-time".to_string())?;
+    if end <= start {
+        return Err("End time must be later than start time".to_string());
+    }
+    let location = location
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string);
+    if location.as_ref().is_some_and(|value| value.chars().count() > 200) {
+        return Err("Event location must be 200 characters or fewer".to_string());
+    }
+    let description = description
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string);
+    if description.as_ref().is_some_and(|value| value.chars().count() > 2000) {
+        return Err("Event description must be 2000 characters or fewer".to_string());
+    }
+    Ok(EventValues {
+        title,
+        event_type,
+        start_at: start.to_rfc3339(),
+        end_at: end.to_rfc3339(),
+        all_day,
+        location,
+        description,
+    })
 }
 
 fn join_unique<'a>(values: impl IntoIterator<Item = &'a str>) -> Option<String> {    let mut seen = HashSet::new();
@@ -1856,6 +1970,23 @@ mod tests {
             .list_events(Some(&semester.id))
             .expect("list completed events");
         assert!(events[0].completed);
+
+        let updated = database
+            .update_event(UpdateEventInput {
+                id: event.id.clone(),
+                semester_id: Some(semester.id.clone()),
+                title: "Study group (moved)".to_string(),
+                description: Some("Bring the lab report".to_string()),
+                location: Some("Room 204".to_string()),
+                start_at: "2026-09-11T14:00:00+08:00".to_string(),
+                end_at: "2026-09-11T15:30:00+08:00".to_string(),
+                all_day: false,
+                event_type: "exam".to_string(),
+            })
+            .expect("update event");
+        assert_eq!(updated.title, "Study group (moved)");
+        assert_eq!(updated.location.as_deref(), Some("Room 204"));
+        assert!(updated.completed, "completion must survive editing");
 
         database.delete_event(&event.id).expect("delete event");
         assert!(database

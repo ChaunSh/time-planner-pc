@@ -11,6 +11,7 @@ interface AgendaViewProps {
   locale: string;
   onToggleComplete: (event: CalendarEvent) => void;
   onDelete: (event: CalendarEvent) => void;
+  onEdit: (event: CalendarEvent) => void;
   onAddEvent: () => void;
 }
 
@@ -26,6 +27,7 @@ export function AgendaView({
   locale,
   onToggleComplete,
   onDelete,
+  onEdit,
   onAddEvent,
 }: AgendaViewProps) {
   const { t } = usePreferences();
@@ -112,6 +114,17 @@ export function AgendaView({
                 <span className={`event-type-pill event-type-pill--${event.eventType}`}>
                   {t(event.eventType === "course" ? "calendar.typeCourse" : event.eventType === "deadline" ? "calendar.typeDeadline" : event.eventType === "exam" ? "calendar.typeExam" : "calendar.typePersonal")}
                 </span>
+                {event.source !== "canvas" && event.source !== "course" && (
+                  <button
+                    type="button"
+                    className="icon-button icon-button--small agenda-delete"
+                    onClick={() => onEdit(event)}
+                    aria-label={t("calendar.editEvent")}
+                    title={t("calendar.editEvent")}
+                  >
+                    <Icon name="edit" size={14} />
+                  </button>
+                )}
                 {event.source !== "canvas" && event.source !== "course" && (
                   <button
                     type="button"

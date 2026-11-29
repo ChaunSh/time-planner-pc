@@ -30,7 +30,7 @@ Cross-platform academic calendar and productivity application for **Windows** an
 - Material 3 Expressive design tokens, light/dark/system themes, zh/en localization.
 - Week calendar grid with current-time marker, all-day row, and empty state.
 - Day, week, month and agenda calendar views, including the mobile month heatmap.
-- Personal event creation, completion toggle and deletion.
+- Personal event creation, completion toggle, details inspection, editing and deletion.
 - SIS text parser (Rust) with multi-course, multi-section, missing-field, date-format and
   duplicate-block handling.
 - Semester lifecycle: create, edit, switch active, archive/unarchive, and explicit delete with

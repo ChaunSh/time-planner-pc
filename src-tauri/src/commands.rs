@@ -5,7 +5,8 @@ use crate::database::Database;
 use crate::models::{
     AppInfo, CalendarEvent, CanvasDeadline, CanvasFeedStatus, CanvasFeedSyncResult,
     CanvasImportSummary, Course, CreateCourseInput, CreateEventInput, CreateSemesterInput,
-    DashboardState, ImportSummary, Semester, UpdateCourseInput, UpdateSemesterInput,
+    DashboardState, ImportSummary, Semester, UpdateCourseInput, UpdateEventInput,
+    UpdateSemesterInput,
 };
 use crate::services::canvas::{parse_canvas_ics, CanvasParseResult};
 use crate::services::canvas_feed;
@@ -135,6 +136,14 @@ pub fn create_event(
     input: CreateEventInput,
 ) -> Result<CalendarEvent, String> {
     db.create_event(input)
+}
+
+#[tauri::command]
+pub fn update_event(
+    db: State<'_, Database>,
+    input: UpdateEventInput,
+) -> Result<CalendarEvent, String> {
+    db.update_event(input)
 }
 
 #[tauri::command]

@@ -17,6 +17,7 @@ import type {
   SisCourse,
   SisParseResult,
   UpdateCourseInput,
+  UpdateEventInput,
   UpdateSemesterInput,
 } from "../types";
 
@@ -52,6 +53,8 @@ export const api = {
     invoke<CalendarEvent[]>("list_events", { semesterId: semesterId ?? null }),
   createEvent: (input: CreateEventInput) =>
     invoke<CalendarEvent>("create_event", { input }),
+  updateEvent: (input: UpdateEventInput) =>
+    invoke<CalendarEvent>("update_event", { input }),
   setEventCompleted: (eventId: string, completed: boolean) =>
     invoke<void>("set_event_completed", { eventId, completed }),
   deleteEvent: (eventId: string) =>

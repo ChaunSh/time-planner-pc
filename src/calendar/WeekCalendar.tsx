@@ -13,6 +13,7 @@ interface WeekCalendarProps {
   hasSemester: boolean;
   onCreateSemester: () => void;
   onAddCourse: () => void;
+  onSelectEvent: (event: CalendarEvent) => void;
 }
 
 interface PositionedEvent {
@@ -27,6 +28,7 @@ export function WeekCalendar({
   hasSemester,
   onCreateSemester,
   onAddCourse,
+  onSelectEvent,
 }: WeekCalendarProps) {
   const { language, t } = usePreferences();
   const locale = language === "zh" ? "zh-CN" : "en-US";
@@ -104,7 +106,19 @@ export function WeekCalendar({
               {allDayEvents
                 .filter((event) => isSameDay(new Date(event.startAt), day))
                 .map((event) => (
-                  <span key={event.id} className={`all-day-chip all-day-chip--${event.eventType}`}>
+                  <span
+                    key={event.id}
+                    className={`all-day-chip all-day-chip--${event.eventType}`}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => onSelectEvent(event)}
+                    onKeyDown={(keyboardEvent) => {
+                      if (keyboardEvent.key === "Enter" || keyboardEvent.key === " ") {
+                        keyboardEvent.preventDefault();
+                        onSelectEvent(event);
+                      }
+                    }}
+                  >
                     {event.title}
                   </span>
                 ))}
@@ -137,9 +151,18 @@ export function WeekCalendar({
             {(positioned[index] ?? []).map(({ event, top, height }) => (
               <article
                 key={event.id}
-                className={`calendar-event calendar-event--${event.eventType}${event.completed ? " is-completed" : ""}`}
+                className={`calendar-event calendar-event--${event.eventType}${event.completed ? " is-completed" : ""}${event.source !== "course" ? " is-clickable" : ""}`}
                 style={{ top, height }}
                 title={`${event.title} · ${formatTime(new Date(event.startAt), locale)}–${formatTime(new Date(event.endAt), locale)}`}
+                role={event.source !== "course" ? "button" : undefined}
+                tabIndex={event.source !== "course" ? 0 : undefined}
+                onClick={() => onSelectEvent(event)}
+                onKeyDown={(keyboardEvent) => {
+                  if (keyboardEvent.key === "Enter" || keyboardEvent.key === " ") {
+                    keyboardEvent.preventDefault();
+                    onSelectEvent(event);
+                  }
+                }}
               >
                 <strong>{event.title}</strong>
                 <span>

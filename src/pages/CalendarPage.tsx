@@ -66,6 +66,7 @@ export function CalendarPage({
   const [events, setEvents] = useState<CalendarEvent[]>([]);
   const [eventsError, setEventsError] = useState<string | null>(null);
   const [eventDialogOpen, setEventDialogOpen] = useState(false);
+  const [editingEvent, setEditingEvent] = useState<CalendarEvent | null>(null);
 
   const semester = useMemo(() => {
     if (!dashboard) return null;
@@ -157,10 +158,17 @@ export function CalendarPage({
 
   const openEventFor = (date?: Date) => {
     if (date) setDayCursor(date);
+    setEditingEvent(null);
     setEventDialogOpen(true);
   };
 
-  const handleCreated = async () => {
+  const openEvent = (event: CalendarEvent) => {
+    if (event.source === "course" || event.source === "canvas") return;
+    setEditingEvent(event);
+    setEventDialogOpen(true);
+  };
+
+  const handleSaved = async () => {
     await loadEvents();
     onRetry();
   };
@@ -281,6 +289,7 @@ export function CalendarPage({
             hasSemester={Boolean(semester)}
             onCreateSemester={onCreateSemester}
             onAddCourse={onAddCourse}
+            onSelectEvent={openEvent}
           />
         ) : view === "day" ? (
           <DayCalendar
@@ -288,6 +297,7 @@ export function CalendarPage({
             events={events}
             onAddEvent={() => openEventFor(dayCursor)}
             onToggleComplete={(event) => void toggleComplete(event)}
+            onSelectEvent={openEvent}
           />
         ) : view === "month" ? (
           <MonthCalendar
@@ -307,6 +317,7 @@ export function CalendarPage({
             locale={locale}
             onToggleComplete={(event) => void toggleComplete(event)}
             onDelete={(event) => void removeEvent(event)}
+            onEdit={openEvent}
             onAddEvent={() => openEventFor(agendaDate ?? undefined)}
           />
         )}
@@ -389,9 +400,13 @@ export function CalendarPage({
       <EventDialog
         open={eventDialogOpen}
         semesterId={semester?.id}
+        event={editingEvent}
         initialDate={agendaDate ?? dayCursor}
-        onClose={() => setEventDialogOpen(false)}
-        onCreated={() => void handleCreated()}
+        onClose={() => {
+          setEventDialogOpen(false);
+          setEditingEvent(null);
+        }}
+        onSaved={() => void handleSaved()}
       />
     </div>
   );

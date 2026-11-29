@@ -65,6 +65,20 @@ pub struct CreateEventInput {
     pub event_type: String,
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateEventInput {
+    pub id: String,
+    pub semester_id: Option<String>,
+    pub title: String,
+    pub description: Option<String>,
+    pub location: Option<String>,
+    pub start_at: String,
+    pub end_at: String,
+    pub all_day: bool,
+    pub event_type: String,
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct EntityCounts {

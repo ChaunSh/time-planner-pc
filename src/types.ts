@@ -42,6 +42,10 @@ export interface CreateEventInput {
   eventType: string;
 }
 
+export interface UpdateEventInput extends CreateEventInput {
+  id: string;
+}
+
 export interface EntityCounts {
   semesters: number;
   courses: number;

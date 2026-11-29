@@ -45,6 +45,7 @@ pub fn run() {
             commands::import_sis_courses,
             commands::list_events,
             commands::create_event,
+            commands::update_event,
             commands::set_event_completed,
             commands::delete_event,
             commands::import_canvas_ics,

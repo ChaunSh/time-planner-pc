@@ -66,6 +66,7 @@ or isolated in native modules. Android must not contain email or AI execution co
 | `import_sis_courses` | `{ semesterId, courses }` | `ImportSummary` | Explicit user-confirmed import; duplicate codes skipped |
 | `list_events` | `semesterId?` | `CalendarEvent[]` | Calendar events for one semester or all |
 | `create_event` | `CreateEventInput` | `CalendarEvent` | RFC 3339 validation and event-type whitelist |
+| `update_event` | `UpdateEventInput` | `CalendarEvent` | Revalidates fields and preserves completion state |
 | `set_event_completed` | `{ eventId, completed }` | none | Persists completion state |
 | `delete_event` | `eventId` | none | Local deletion only |
 | `parse_canvas_ics_command` | `text` | `CanvasParseResult` | Pure ICS parser; no DB writes |
