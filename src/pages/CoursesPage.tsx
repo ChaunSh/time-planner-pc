@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
 import { Icon } from "../components/Icon";
 import { EmptyState } from "../components/EmptyState";
+import { CourseDialog } from "../components/CourseDialog";
 import { SisImportDialog } from "../components/SisImportDialog";
 import { usePreferences } from "../i18n";
 import { api, errorMessage } from "../services/tauri";
@@ -26,6 +27,7 @@ export function CoursesPage({ dashboard, onRefresh, onCreateSemester }: CoursesP
     if (!dashboard) return null;
     return (
       dashboard.semesters.find((item) => item.id === dashboard.activeSemesterId) ??
+      dashboard.semesters.find((item) => !item.isArchived) ??
       dashboard.semesters[0] ??
       null
     );
@@ -36,6 +38,9 @@ export function CoursesPage({ dashboard, onRefresh, onCreateSemester }: CoursesP
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [importOpen, setImportOpen] = useState(false);
+  const [courseDialogOpen, setCourseDialogOpen] = useState(false);
+  const [editingCourse, setEditingCourse] = useState<Course | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
 
   const loadCourses = useCallback(async () => {
     if (!semester?.id) {
@@ -71,6 +76,33 @@ export function CoursesPage({ dashboard, onRefresh, onCreateSemester }: CoursesP
     await onRefresh();
   };
 
+  const openCourseDialog = (course: Course | null = null) => {
+    setEditingCourse(course);
+    setCourseDialogOpen(true);
+  };
+
+  const handleCourseSaved = async () => {
+    setNotice(t("courses.courseSaved"));
+    await loadCourses();
+    await onRefresh();
+  };
+
+  const removeCourse = async (course: Course) => {
+    if (!window.confirm(t("courses.deleteCourseConfirm"))) return;
+    setBusyId(course.id);
+    setError(null);
+    try {
+      await api.deleteCourse(course.id);
+      setNotice(t("courses.courseDeleted"));
+      await loadCourses();
+      await onRefresh();
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   const sectionCount = courses.reduce((count, course) => count + course.sessions.length, 0);
 
   return (
@@ -92,8 +124,7 @@ export function CoursesPage({ dashboard, onRefresh, onCreateSemester }: CoursesP
               <button
                 className="btn btn--text"
                 type="button"
-                disabled
-                title={t("courses.addCourseSoon")}
+                onClick={() => openCourseDialog()}
               >
                 <Icon name="plus" size={17} />
                 {t("courses.addCourse")}
@@ -214,6 +245,26 @@ export function CoursesPage({ dashboard, onRefresh, onCreateSemester }: CoursesP
                 )}
               </div>
               {course.notes && <p className="course-card__notes">{course.notes}</p>}
+              <div className="course-card__actions">
+                <button
+                  type="button"
+                  className="btn btn--text btn--compact"
+                  onClick={() => openCourseDialog(course)}
+                  disabled={busyId === course.id}
+                >
+                  <Icon name="edit" size={15} />
+                  {t("courses.editCourse")}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn--text btn--compact course-card__delete"
+                  onClick={() => void removeCourse(course)}
+                  disabled={busyId === course.id}
+                >
+                  <Icon name="trash" size={15} />
+                  {t("courses.deleteCourse")}
+                </button>
+              </div>
             </article>
           ))}
         </div>
@@ -226,6 +277,19 @@ export function CoursesPage({ dashboard, onRefresh, onCreateSemester }: CoursesP
         onClose={() => setImportOpen(false)}
         onImported={(summary) => void handleImported(summary)}
       />
+
+      {semester && (
+        <CourseDialog
+          open={courseDialogOpen}
+          semesterId={semester.id}
+          course={editingCourse}
+          onClose={() => {
+            setCourseDialogOpen(false);
+            setEditingCourse(null);
+          }}
+          onSaved={() => void handleCourseSaved()}
+        />
+      )}
     </section>
   );
 }

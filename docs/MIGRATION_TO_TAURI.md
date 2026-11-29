@@ -131,9 +131,9 @@ If a legacy Course Planner database is discovered later, the migration procedure
 | 3 | Create Tauri 2 + React + TypeScript + Rust foundation | Done |
 | 4 | Verify Windows development/production build | Build + installer + interactive runtime verified |
 | 5 | Verify Android development/release APK build | Debug + signed release APK pass; device runtime pending |
-| 6 | Reimplement semester/course/session management | Semester lifecycle complete (create/edit/switch/archive/delete); manual course CRUD pending |
+| 6 | Reimplement semester/course/session management | Semester lifecycle complete; manual course CRUD with multiple sessions complete; schedule exceptions pending |
 | 7 | Port SIS parser to Rust with fixtures and tests | Parser + preview/import done; all fixtures passing |
-| 8 | Calendar day/week/month/agenda views | Four views + event CRUD implemented; month heatmap included |
+| 8 | Calendar day/week/month/agenda views | Four views + event CRUD implemented; course sessions and Canvas deadlines projected into all views |
 | 9 | Canvas ICS import and deadline state | ICS parser, UID upsert, cancellation and submission preservation implemented; deadlines projected into all calendar views; Windows feed URL secure storage and automatic refresh implemented |
 | 10 | LAN pairing and incremental sync | Planned |
 | 11 | Windows email sidecar, AI, retention | Planned |

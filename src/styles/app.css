@@ -1191,6 +1191,57 @@
   color: var(--on-error-container);
 }
 
+.field--narrow {
+  min-width: 112px;
+  flex: 0 0 112px;
+}
+
+.field--color input[type="color"] {
+  width: 52px;
+  min-height: 36px;
+  padding: 3px;
+  cursor: pointer;
+}
+
+.course-session-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 55%, transparent);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--surface-container-low) 72%, transparent);
+}
+
+.course-session-editor__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.course-session-editor__head h3 {
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.course-session-editor__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid color-mix(in srgb, var(--outline-variant) 32%, transparent);
+}
+
+.course-session-editor__row .field {
+  flex: 1 1 96px;
+}
+
+.course-session-editor__row .icon-button {
+  margin-bottom: 2px;
+}
+
 .feature-strip {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -2027,6 +2078,31 @@
   font-size: 11px;
 }
 
+.course-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid color-mix(in srgb, var(--outline-variant) 36%, transparent);
+}
+
+.course-card__actions .btn {
+  min-height: 30px;
+  padding-inline: 8px;
+  font-size: 10px;
+}
+
+.course-card__delete {
+  margin-left: auto;
+  color: var(--error);
+}
+
+.course-card__delete:hover {
+  background: var(--error-container);
+  color: var(--on-error-container);
+}
+
 .dialog--wide {
   width: min(100%, 760px);
   max-height: min(90vh, 900px);
@@ -2683,6 +2759,11 @@
 .agenda-check.is-checked {
   border-color: var(--secondary);
   background: var(--secondary);
+}
+
+.agenda-check--static {
+  border-color: transparent;
+  pointer-events: none;
 }
 
 .agenda-row__copy {

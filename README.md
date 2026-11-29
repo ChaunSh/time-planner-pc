@@ -35,6 +35,8 @@ Cross-platform academic calendar and productivity application for **Windows** an
   duplicate-block handling.
 - Semester lifecycle: create, edit, switch active, archive/unarchive, and explicit delete with
   historical semesters retained.
+- Manual course CRUD with multiple class sessions, weekday/time validation, classroom, first/last
+  dates, color and notes; course sessions are projected into all calendar views.
 - SIS import preview and confirmation; imported courses/sessions are persisted to SQLite.
 - Canvas Calendar Feed (ICS) parsing with UTC/IANA time zones, all-day dates, UID dedupe and
   cancellation handling.
@@ -92,7 +94,7 @@ permissions.
 See [docs/QA_REPORT.md](docs/QA_REPORT.md) for the full report and known limitations.
 
 - Frontend TypeScript/Vite production build: **pass**
-- Rust `cargo check` and 20 tests: **pass**
+- Rust `cargo check` and 22 tests: **pass**
 - Windows release exe: **built and verified** (Tauri 2.13, React UI, SQLite, Canvas feed)
 - Windows installer: **not regenerated** while the overall target is in progress
 - Windows startup caveat: workspace integrity must be Medium; use

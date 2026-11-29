@@ -13,7 +13,7 @@ export interface Semester {
   updatedAt: string;
 }
 
-export type CalendarEventSource = "local" | "canvas";
+export type CalendarEventSource = "local" | "canvas" | "course";
 
 export interface CalendarEvent {
   id: string;
@@ -27,6 +27,8 @@ export interface CalendarEvent {
   description?: string | null;
   source?: CalendarEventSource;
   canvasDeadlineId?: string | null;
+  courseId?: string | null;
+  courseSessionId?: string | null;
 }
 
 export interface CreateEventInput {
@@ -98,6 +100,36 @@ export interface Course {
   color?: string | null;
   notes?: string | null;
   sessions: ClassSession[];
+}
+
+export interface CourseSessionInput {
+  weekday: number;
+  startTime: string;
+  endTime: string;
+  classroom?: string | null;
+  firstDate?: string | null;
+  lastDate?: string | null;
+}
+
+export interface CourseWriteInput {
+  code?: string | null;
+  name: string;
+  section?: string | null;
+  component?: string | null;
+  credits?: number | null;
+  gradingBasis?: string | null;
+  instructor?: string | null;
+  color?: string | null;
+  notes?: string | null;
+  sessions: CourseSessionInput[];
+}
+
+export interface CreateCourseInput extends CourseWriteInput {
+  semesterId: string;
+}
+
+export interface UpdateCourseInput extends CourseWriteInput {
+  id: string;
 }
 
 export interface SisWarning {

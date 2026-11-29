@@ -85,15 +85,19 @@ export function AgendaView({
           <div className="agenda-group__list">
             {group.events.map((event) => (
               <article key={event.id} className={`agenda-row${event.completed ? " is-completed" : ""}`}>
-                <button
-                  type="button"
-                  className={`agenda-check${event.completed ? " is-checked" : ""}`}
-                  onClick={() => onToggleComplete(event)}
-                  aria-label={t("calendar.toggleComplete")}
-                  aria-pressed={event.completed}
-                >
-                  {event.completed && <Icon name="check" size={13} />}
-                </button>
+                {event.source !== "course" ? (
+                  <button
+                    type="button"
+                    className={`agenda-check${event.completed ? " is-checked" : ""}`}
+                    onClick={() => onToggleComplete(event)}
+                    aria-label={t("calendar.toggleComplete")}
+                    aria-pressed={event.completed}
+                  >
+                    {event.completed && <Icon name="check" size={13} />}
+                  </button>
+                ) : (
+                  <span className="agenda-check agenda-check--static" aria-hidden="true" />
+                )}
                 <span className={`event-dot event-dot--${event.eventType}`} />
                 <div className="agenda-row__copy">
                   <h3>{event.title}</h3>
@@ -108,7 +112,7 @@ export function AgendaView({
                 <span className={`event-type-pill event-type-pill--${event.eventType}`}>
                   {t(event.eventType === "course" ? "calendar.typeCourse" : event.eventType === "deadline" ? "calendar.typeDeadline" : event.eventType === "exam" ? "calendar.typeExam" : "calendar.typePersonal")}
                 </span>
-                {event.source !== "canvas" && (
+                {event.source !== "canvas" && event.source !== "course" && (
                   <button
                     type="button"
                     className="icon-button icon-button--small agenda-delete"

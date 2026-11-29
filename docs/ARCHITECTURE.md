@@ -59,6 +59,9 @@ or isolated in native modules. Android must not contain email or AI execution co
 | `set_semester_archived` | `{ semesterId, archived }` | none | Archiving the active semester clears the active pointer |
 | `delete_semester` | `semesterId` | none | Explicit confirmed delete; cascades courses/sessions, detaches events |
 | `list_courses` | `semesterId` | `Course[]` | Includes class sessions |
+| `create_course` | `CreateCourseInput` | `Course` | Manual course + validated recurring sessions |
+| `update_course` | `UpdateCourseInput` | `Course` | Replaces sessions transactionally |
+| `delete_course` | `courseId` | none | Explicit delete; sessions cascade |
 | `parse_sis_text_command` | `text` | `SisParseResult` | Pure parser; never writes to SQLite |
 | `import_sis_courses` | `{ semesterId, courses }` | `ImportSummary` | Explicit user-confirmed import; duplicate codes skipped |
 | `list_events` | `semesterId?` | `CalendarEvent[]` | Calendar events for one semester or all |

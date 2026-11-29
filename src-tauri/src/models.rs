@@ -124,6 +124,48 @@ pub struct Course {
     pub sessions: Vec<ClassSession>,
 }
 
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CourseSessionInput {
+    pub weekday: i64,
+    pub start_time: String,
+    pub end_time: String,
+    pub classroom: Option<String>,
+    pub first_date: Option<String>,
+    pub last_date: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CourseWriteInput {
+    pub code: Option<String>,
+    pub name: String,
+    pub section: Option<String>,
+    pub component: Option<String>,
+    pub credits: Option<f64>,
+    pub grading_basis: Option<String>,
+    pub instructor: Option<String>,
+    pub color: Option<String>,
+    pub notes: Option<String>,
+    pub sessions: Vec<CourseSessionInput>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateCourseInput {
+    pub semester_id: String,
+    #[serde(flatten)]
+    pub course: CourseWriteInput,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateCourseInput {
+    pub id: String,
+    #[serde(flatten)]
+    pub course: CourseWriteInput,
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ImportSummary {

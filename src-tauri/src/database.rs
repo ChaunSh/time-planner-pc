@@ -2,14 +2,15 @@ use std::collections::HashSet;
 use std::fs;
 use std::sync::Mutex;
 
-use chrono::{DateTime, NaiveDate, Utc};
+use chrono::{DateTime, NaiveDate, NaiveTime, Utc};
 use rusqlite::{params, Connection, OptionalExtension};
 use tauri::{AppHandle, Manager};
 use uuid::Uuid;
 
 use crate::models::{
-    CalendarEvent, CanvasDeadline, CanvasImportSummary, ClassSession, Course, CreateEventInput,
-    CreateSemesterInput, DashboardState, EntityCounts, ImportSummary, Semester, UpdateSemesterInput,
+    CalendarEvent, CanvasDeadline, CanvasImportSummary, ClassSession, Course, CourseSessionInput,
+    CourseWriteInput, CreateCourseInput, CreateEventInput, CreateSemesterInput, DashboardState,
+    EntityCounts, ImportSummary, Semester, UpdateCourseInput, UpdateSemesterInput,
 };
 use crate::services::canvas::parse_canvas_ics;
 use crate::services::sis::SisCourse;
@@ -196,6 +197,162 @@ impl Database {
             .lock()
             .map_err(|_| "Local database lock is unavailable".to_string())?;
         read_courses(&conn, semester_id)
+    }
+
+    pub fn create_course(&self, input: CreateCourseInput) -> Result<Course, String> {
+        let course_input = validate_course_write(input.course)?;
+        let mut conn = self
+            .conn
+            .lock()
+            .map_err(|_| "Local database lock is unavailable".to_string())?;
+        let semester_exists: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM semesters WHERE id = ?1",
+                params![input.semester_id],                |row| row.get(0),
+            )
+            .map_err(|error| format!("Cannot verify semester: {error}"))?;
+        if semester_exists == 0 {
+            return Err("The selected semester does not exist.".to_string());
+        }
+
+        let id = Uuid::new_v4().to_string();
+        let now = Utc::now().to_rfc3339();
+        let palette = ["#4F46E5", "#0F766E", "#B45309", "#7C3AED", "#0369A1", "#BE123C"];
+        let color = course_input
+            .color
+            .clone()
+            .unwrap_or_else(|| palette[0].to_string());
+        let transaction = conn
+            .transaction()
+            .map_err(|error| format!("Cannot start course creation: {error}"))?;
+        transaction
+            .execute(
+                "INSERT INTO courses
+                    (id, semester_id, code, name, section, component, credits, grading_basis,
+                     instructor, color, notes, created_at, updated_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+                params![
+                    &id,
+                    &input.semester_id,
+                    course_input.code.as_deref(),
+                    &course_input.name,
+                    course_input.section.as_deref(),
+                    course_input.component.as_deref(),
+                    course_input.credits,
+                    course_input.grading_basis.as_deref(),
+                    course_input.instructor.as_deref(),
+                    &color,
+                    course_input.notes.as_deref(),
+                    &now,
+                    &now
+                ],
+            )
+            .map_err(|error| format!("Cannot create course: {error}"))?;
+        let sessions = insert_course_sessions(&transaction, &id, &course_input.sessions, &now)?;
+        transaction
+            .commit()
+            .map_err(|error| format!("Cannot commit course creation: {error}"))?;
+
+        Ok(Course {
+            id,
+            semester_id: input.semester_id,
+            code: course_input.code,
+            name: course_input.name,
+            section: course_input.section,
+            component: course_input.component,
+            credits: course_input.credits,
+            grading_basis: course_input.grading_basis,
+            instructor: course_input.instructor,
+            color: Some(color),
+            notes: course_input.notes,
+            sessions,
+        })
+    }
+
+    pub fn update_course(&self, input: UpdateCourseInput) -> Result<Course, String> {
+        let course_input = validate_course_write(input.course)?;
+        let mut conn = self
+            .conn
+            .lock()
+            .map_err(|_| "Local database lock is unavailable".to_string())?;
+        let existing = conn
+            .query_row(
+                "SELECT semester_id, color, created_at FROM courses WHERE id = ?1",
+                params![input.id],
+                |row| {
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        row.get::<_, Option<String>>(1)?,
+                        row.get::<_, String>(2)?,
+                    ))
+                },
+            )
+            .optional()
+            .map_err(|error| format!("Cannot read course: {error}"))?
+            .ok_or_else(|| "Course not found".to_string())?;
+
+        let color = course_input.color.clone().or(existing.1);
+        let now = Utc::now().to_rfc3339();
+        let transaction = conn
+            .transaction()
+            .map_err(|error| format!("Cannot start course update: {error}"))?;
+        transaction
+            .execute(
+                "UPDATE courses
+                 SET code = ?1, name = ?2, section = ?3, component = ?4, credits = ?5,
+                     grading_basis = ?6, instructor = ?7, color = ?8, notes = ?9, updated_at = ?10
+                 WHERE id = ?11",
+                params![
+                    course_input.code.as_deref(),
+                    &course_input.name,
+                    course_input.section.as_deref(),
+                    course_input.component.as_deref(),
+                    course_input.credits,
+                    course_input.grading_basis.as_deref(),
+                    course_input.instructor.as_deref(),
+                    &color,
+                    course_input.notes.as_deref(),
+                    &now,
+                    &input.id
+                ],
+            )
+            .map_err(|error| format!("Cannot update course: {error}"))?;
+        transaction
+            .execute("DELETE FROM class_sessions WHERE course_id = ?1", params![input.id])
+            .map_err(|error| format!("Cannot replace class sessions: {error}"))?;
+        let sessions = insert_course_sessions(&transaction, &input.id, &course_input.sessions, &now)?;
+        transaction
+            .commit()
+            .map_err(|error| format!("Cannot commit course update: {error}"))?;
+
+        Ok(Course {
+            id: input.id,
+            semester_id: existing.0,
+            code: course_input.code,
+            name: course_input.name,
+            section: course_input.section,
+            component: course_input.component,
+            credits: course_input.credits,
+            grading_basis: course_input.grading_basis,
+            instructor: course_input.instructor,
+            color,
+            notes: course_input.notes,
+            sessions,
+        })
+    }
+
+    pub fn delete_course(&self, course_id: &str) -> Result<(), String> {
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| "Local database lock is unavailable".to_string())?;
+        let deleted = conn
+            .execute("DELETE FROM courses WHERE id = ?1", params![course_id])
+            .map_err(|error| format!("Cannot delete course: {error}"))?;
+        if deleted == 0 {
+            return Err("Course not found".to_string());
+        }
+        Ok(())
     }
 
     pub fn import_sis_courses(
@@ -971,6 +1128,90 @@ fn current_schema_version(conn: &Connection) -> Result<i64, String> {
     .map_err(|error| format!("Cannot read schema version: {error}"))
 }
 
+fn validate_course_write(mut input: CourseWriteInput) -> Result<CourseWriteInput, String> {
+    let normalize = |value: Option<String>| -> Option<String> {
+        value.and_then(|value| {
+            let value = value.trim().to_string();
+            if value.is_empty() {
+                None
+            } else {
+                Some(value)
+            }
+        })
+    };
+
+    input.name = input.name.trim().to_string();
+    if input.name.is_empty() {
+        return Err("Course name is required".to_string());
+    }
+    if input.name.chars().count() > 200 {
+        return Err("Course name must be 200 characters or fewer".to_string());
+    }
+    input.code = normalize(input.code);
+    if input.code.as_ref().is_some_and(|code| code.chars().count() > 30) {
+        return Err("Course code must be 30 characters or fewer".to_string());
+    }
+    input.section = normalize(input.section);
+    input.component = normalize(input.component);
+    input.grading_basis = normalize(input.grading_basis);
+    input.instructor = normalize(input.instructor);
+    input.notes = normalize(input.notes);
+    input.color = normalize(input.color);
+    if let Some(color) = &input.color {
+        let valid = (color.len() == 4 || color.len() == 7)
+            && color.starts_with('#')
+            && color[1..].chars().all(|character| character.is_ascii_hexdigit());
+        if !valid {
+            return Err("Course color must be a hex color such as #4F46E5".to_string());
+        }
+    }
+    if let Some(credits) = input.credits {
+        if !credits.is_finite() || !(0.0..=30.0).contains(&credits) {
+            return Err("Credits must be between 0 and 30".to_string());
+        }
+    }
+    if input.sessions.len() > 30 {
+        return Err("A course cannot have more than 30 class sessions".to_string());
+    }
+
+    for session in &mut input.sessions {
+        if !(1..=7).contains(&session.weekday) {
+            return Err("Class weekday must be between 1 (Monday) and 7 (Sunday)".to_string());
+        }
+        let start = NaiveTime::parse_from_str(session.start_time.trim(), "%H:%M")
+            .map_err(|_| "Class start time must use HH:MM".to_string())?;
+        let end = NaiveTime::parse_from_str(session.end_time.trim(), "%H:%M")
+            .map_err(|_| "Class end time must use HH:MM".to_string())?;
+        if end <= start {
+            return Err("Class end time must be later than its start time".to_string());
+        }
+        session.start_time = start.format("%H:%M").to_string();
+        session.end_time = end.format("%H:%M").to_string();
+        session.classroom = normalize(session.classroom.take());
+        session.first_date = normalize(session.first_date.take());
+        session.last_date = normalize(session.last_date.take());
+        let first = session
+            .first_date
+            .as_deref()
+            .map(|value| NaiveDate::parse_from_str(value, "%Y-%m-%d"))
+            .transpose()
+            .map_err(|_| "Class first date must use YYYY-MM-DD".to_string())?;
+        let last = session
+            .last_date
+            .as_deref()
+            .map(|value| NaiveDate::parse_from_str(value, "%Y-%m-%d"))
+            .transpose()
+            .map_err(|_| "Class last date must use YYYY-MM-DD".to_string())?;
+        if let (Some(first), Some(last)) = (first, last) {
+            if last < first {
+                return Err("Class last date cannot be earlier than its first date".to_string());
+            }
+        }
+    }
+
+    Ok(input)
+}
+
 fn validate_semester_fields(
     name: &str,
     academic_year: &str,
@@ -1031,6 +1272,49 @@ fn read_semesters(conn: &Connection) -> Result<Vec<Semester>, String> {
         .map_err(|error| format!("Cannot read semesters: {error}"))?
         .collect::<Result<Vec<_>, _>>()
         .map_err(|error| format!("Cannot decode semesters: {error}"))
+}
+
+fn insert_course_sessions(
+    transaction: &rusqlite::Transaction<'_>,
+    course_id: &str,
+    sessions: &[CourseSessionInput],
+    now: &str,
+) -> Result<Vec<ClassSession>, String> {
+    let mut created = Vec::with_capacity(sessions.len());
+    for session in sessions {
+        let id = Uuid::new_v4().to_string();
+        transaction
+            .execute(
+                "INSERT INTO class_sessions
+                    (id, course_id, weekday, start_time, end_time, classroom,
+                     first_date, last_date, recurrence_rule, teaching_weeks, created_at, updated_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, NULL, '[]', ?9, ?10)",
+                params![
+                    &id,
+                    course_id,
+                    session.weekday,
+                    &session.start_time,
+                    &session.end_time,
+                    session.classroom.as_deref(),
+                    session.first_date.as_deref(),
+                    session.last_date.as_deref(),
+                    now,
+                    now
+                ],
+            )
+            .map_err(|error| format!("Cannot create class session: {error}"))?;
+        created.push(ClassSession {
+            id,
+            course_id: course_id.to_string(),
+            weekday: session.weekday,
+            start_time: session.start_time.clone(),
+            end_time: session.end_time.clone(),
+            classroom: session.classroom.clone(),
+            first_date: session.first_date.clone(),
+            last_date: session.last_date.clone(),
+        });
+    }
+    Ok(created)
 }
 
 fn read_courses(conn: &Connection, semester_id: &str) -> Result<Vec<Course>, String> {
@@ -1299,6 +1583,152 @@ mod tests {
             .expect("delete second semester");
         assert_eq!(database.list_semesters().expect("list").len(), 1);
         assert_eq!(database.dashboard().expect("dashboard").active_semester_id, None);
+    }
+
+    #[test]
+    fn manual_course_and_sessions_round_trip() {
+        let database = test_database();
+        let semester = database
+            .create_semester(CreateSemesterInput {
+                name: "Fall 2026".to_string(),
+                academic_year: "2026-27".to_string(),
+                start_date: "2026-09-01".to_string(),
+                end_date: "2026-12-20".to_string(),
+            })
+            .expect("create semester");
+
+        let course = database
+            .create_course(CreateCourseInput {
+                semester_id: semester.id.clone(),
+                course: CourseWriteInput {
+                    code: Some("COMP 102".to_string()),
+                    name: "Programming Fundamentals".to_string(),
+                    section: Some("L1".to_string()),
+                    component: Some("Lecture".to_string()),
+                    credits: Some(3.0),
+                    grading_basis: Some("Graded".to_string()),
+                    instructor: Some("Dr. Example".to_string()),
+                    color: Some("#4F46E5".to_string()),
+                    notes: Some("Bring a laptop".to_string()),
+                    sessions: vec![
+                        CourseSessionInput {
+                            weekday: 2,
+                            start_time: "09:00".to_string(),
+                            end_time: "10:30".to_string(),
+                            classroom: Some("Room 101".to_string()),
+                            first_date: Some("2026-09-01".to_string()),
+                            last_date: Some("2026-12-01".to_string()),
+                        },
+                        CourseSessionInput {
+                            weekday: 4,
+                            start_time: "14:00".to_string(),
+                            end_time: "15:30".to_string(),
+                            classroom: None,
+                            first_date: None,
+                            last_date: None,
+                        },
+                    ],
+                },
+            })
+            .expect("create course");
+        assert_eq!(course.sessions.len(), 2);
+        assert_eq!(course.code.as_deref(), Some("COMP 102"));
+
+        let listed = database.list_courses(&semester.id).expect("list courses");
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].sessions.len(), 2);
+
+        let updated = database
+            .update_course(UpdateCourseInput {
+                id: course.id.clone(),
+                course: CourseWriteInput {
+                    code: Some("COMP 102".to_string()),
+                    name: "Programming Fundamentals II".to_string(),
+                    section: Some("L1".to_string()),
+                    component: Some("Lecture".to_string()),
+                    credits: Some(3.0),
+                    grading_basis: Some("Graded".to_string()),
+                    instructor: Some("Dr. Example".to_string()),
+                    color: None,
+                    notes: None,
+                    sessions: vec![CourseSessionInput {
+                        weekday: 3,
+                        start_time: "11:00".to_string(),
+                        end_time: "12:00".to_string(),
+                        classroom: Some("Room 202".to_string()),
+                        first_date: None,
+                        last_date: None,
+                    }],
+                },
+            })
+            .expect("update course");
+        assert_eq!(updated.name, "Programming Fundamentals II");
+        assert_eq!(updated.sessions.len(), 1);
+        assert_eq!(updated.sessions[0].weekday, 3);
+        assert_eq!(updated.color.as_deref(), Some("#4F46E5"));
+
+        database.delete_course(&course.id).expect("delete course");
+        assert!(database.list_courses(&semester.id).expect("list").is_empty());
+        let dashboard = database.dashboard().expect("dashboard");
+        assert_eq!(dashboard.counts.courses, 0);
+        assert_eq!(dashboard.counts.class_sessions, 0);
+    }
+
+    #[test]
+    fn manual_course_validation_rejects_bad_time_and_weekday() {
+        let database = test_database();
+        let semester = database
+            .create_semester(CreateSemesterInput {
+                name: "Fall 2026".to_string(),
+                academic_year: "2026-27".to_string(),
+                start_date: "2026-09-01".to_string(),
+                end_date: "2026-12-20".to_string(),
+            })
+            .expect("create semester");
+        let base = CourseWriteInput {
+            code: None,
+            name: "Invalid".to_string(),
+            section: None,
+            component: None,
+            credits: None,
+            grading_basis: None,
+            instructor: None,
+            color: None,
+            notes: None,
+            sessions: vec![],
+        };
+
+        let bad_weekday = database.create_course(CreateCourseInput {
+            semester_id: semester.id.clone(),
+            course: CourseWriteInput {
+                sessions: vec![CourseSessionInput {
+                    weekday: 9,
+                    start_time: "09:00".to_string(),
+                    end_time: "10:00".to_string(),
+                    classroom: None,
+                    first_date: None,
+                    last_date: None,
+                }],
+                ..base.clone()
+            },
+        });
+        assert!(bad_weekday.is_err());
+
+        let bad_time = database.create_course(CreateCourseInput {
+            semester_id: semester.id,
+            course: CourseWriteInput {
+                sessions: vec![CourseSessionInput {
+                    weekday: 1,
+                    start_time: "10:00".to_string(),
+                    end_time: "09:00".to_string(),
+                    classroom: None,
+                    first_date: None,
+                    last_date: None,
+                }],
+                ..base
+            },
+        });
+        assert!(bad_time.is_err());
     }
 
     #[test]

@@ -8,6 +8,7 @@ import type {
   CanvasImportSummary,
   CanvasParseResult,
   Course,
+  CreateCourseInput,
   CreateEventInput,
   CreateSemesterInput,
   DashboardState,
@@ -15,6 +16,7 @@ import type {
   Semester,
   SisCourse,
   SisParseResult,
+  UpdateCourseInput,
   UpdateSemesterInput,
 } from "../types";
 
@@ -36,6 +38,12 @@ export const api = {
     invoke<SisParseResult>("parse_sis_text_command", { text }),
   listCourses: (semesterId: string) =>
     invoke<Course[]>("list_courses", { semesterId }),
+  createCourse: (input: CreateCourseInput) =>
+    invoke<Course>("create_course", { input }),
+  updateCourse: (input: UpdateCourseInput) =>
+    invoke<Course>("update_course", { input }),
+  deleteCourse: (courseId: string) =>
+    invoke<void>("delete_course", { courseId }),
   importSisCourses: (semesterId: string, courses: SisCourse[]) =>
     invoke<ImportSummary>("import_sis_courses", {
       input: { semesterId, courses },

@@ -107,6 +107,7 @@ export function DayCalendar({ day, events, onAddEvent, onToggleComplete }: DayCa
                 onClick={() => onToggleComplete(event)}
                 aria-label={t("calendar.toggleComplete")}
                 aria-pressed={event.completed}
+                style={event.source === "course" ? { visibility: "hidden" } : undefined}
               >
                 {event.completed && <Icon name="check" size={11} />}
               </button>

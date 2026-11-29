@@ -4,8 +4,8 @@ use tauri::{AppHandle, State};
 use crate::database::Database;
 use crate::models::{
     AppInfo, CalendarEvent, CanvasDeadline, CanvasFeedStatus, CanvasFeedSyncResult,
-    CanvasImportSummary, Course, CreateEventInput, CreateSemesterInput, DashboardState,
-    ImportSummary, Semester, UpdateSemesterInput,
+    CanvasImportSummary, Course, CreateCourseInput, CreateEventInput, CreateSemesterInput,
+    DashboardState, ImportSummary, Semester, UpdateCourseInput, UpdateSemesterInput,
 };
 use crate::services::canvas::{parse_canvas_ics, CanvasParseResult};
 use crate::services::canvas_feed;
@@ -90,6 +90,27 @@ pub fn list_courses(
     semester_id: String,
 ) -> Result<Vec<Course>, String> {
     db.list_courses(&semester_id)
+}
+
+#[tauri::command]
+pub fn create_course(
+    db: State<'_, Database>,
+    input: CreateCourseInput,
+) -> Result<Course, String> {
+    db.create_course(input)
+}
+
+#[tauri::command]
+pub fn update_course(
+    db: State<'_, Database>,
+    input: UpdateCourseInput,
+) -> Result<Course, String> {
+    db.update_course(input)
+}
+
+#[tauri::command]
+pub fn delete_course(db: State<'_, Database>, course_id: String) -> Result<(), String> {
+    db.delete_course(&course_id)
 }
 
 #[tauri::command]
