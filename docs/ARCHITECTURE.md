@@ -81,6 +81,11 @@ or isolated in native modules. Android must not contain email or AI execution co
 | `start_mail_service` / `stop_mail_service` | none | service health / none | Windows .NET mail sidecar lifecycle |
 | `mail_service_status` | none | `{running, health?}` | Sidecar health/status |
 | `mail_service_call` | `method`, `params` | method result | Whitelisted Named Pipe IPC |
+| `get_ai_config` / `set_ai_config` | none / `SetAiConfigInput` | `AiConfig` | Windows AI provider + keyring key |
+| `analyze_text` | `AnalyzeTextInput` | `AiAnalysisResult` | OpenAI-compatible extraction; pending only |
+| `list_activity_suggestions` | `status?` | `ActivitySuggestion[]` | Review queue/history |
+| `accept_activity_suggestion` / `reject_activity_suggestion` | `suggestionId` | `ActivitySuggestion` | Explicit review; accept creates event |
+| `list_ai_runs` | `limit?` | `AiRun[]` | Hash-only audit |
 | `parse_sis_text_command` | `text` | `SisParseResult` | Pure parser; never writes to SQLite |
 | `import_sis_courses` | `{ semesterId, courses }` | `ImportSummary` | Explicit user-confirmed import; duplicate codes skipped |
 | `list_events` | `semesterId?` | `CalendarEvent[]` | Calendar events for one semester or all |
@@ -120,7 +125,7 @@ persistence, IMAP envelope-metadata caching, cache statistics and metadata reten
 message bodies, attachments, background sync, AI and raw-AI retention cleanup remain to be
 implemented. See [MAIL_IPC.md](MAIL_IPC.md).
 
-## 4. Database v8
+## 4. Database v9
 
 Database path: Tauri `app_data_dir()/course_planner.sqlite3`.
 
@@ -134,6 +139,8 @@ Database path: Tauri `app_data_dir()/course_planner.sqlite3`.
 | `semester_dates` | Holidays, special teaching days, exam periods and academic dates |
 | `sync_deletions` | Tombstones for deleted synchronized entities |
 | `lan_peers` | Paired device identity, certificate, address and token hash |
+| `ai_activity_suggestions` | Candidate AI activities awaiting explicit review |
+| `ai_runs` | Hash-only AI audit records |
 | `calendar_events` | Personal/confirmed events and completion state |
 | `canvas_deadlines` | Canvas feed deadlines and manual submission state |
 | `app_settings` | Key/value preferences, active semester |
@@ -152,7 +159,8 @@ pairing/transport is layered on top and must never include email, credentials or
 Migration v7 adds `lan_peers`. The Windows HTTPS server uses a generated self-signed certificate,
 one-time pairing codes, full-fingerprint confirmation, hashed bearer tokens and certificate pinning;
 see [LAN_SYNC.md](LAN_SYNC.md). Migration v8 adds `lan_peers.sync_cursor`; sync requests carry a
-`since` cursor and clients apply a five-minute overlap before merging idempotently.
+`since` cursor and clients apply a five-minute overlap before merging idempotently. Migration v9 adds
+AI candidate suggestions and hash-only audit runs; see [AI_REVIEW.md](AI_REVIEW.md).
 
 Deleting a semester is explicit and confirmed. It removes the semester, its courses/sessions and its
 calendar events in one transaction, while Canvas deadlines remain global and unaffected.

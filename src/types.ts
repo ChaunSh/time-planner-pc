@@ -1,6 +1,6 @@
 export type Language = "zh" | "en";
 export type ThemeMode = "light" | "dark" | "system";
-export type PageId = "calendar" | "courses" | "semesters" | "canvas" | "settings";
+export type PageId = "calendar" | "courses" | "semesters" | "canvas" | "ai" | "settings";
 
 export interface Semester {
   id: string;
@@ -205,6 +205,56 @@ export interface MailCacheStats {
   cachedEmails: number;
   lastSyncAt?: string | null;
   lastCleanupAt?: string | null;
+}
+
+export interface AiConfig {
+  baseUrl: string;
+  model: string;
+  hasApiKey: boolean;
+}
+
+export interface SetAiConfigInput {
+  baseUrl: string;
+  model: string;
+  apiKey?: string | null;
+}
+
+export interface ActivitySuggestion {
+  id: string;
+  sourceKind: string;
+  sourceRef?: string | null;
+  title: string;
+  description?: string | null;
+  location?: string | null;
+  startAt: string;
+  endAt: string;
+  confidence: number;
+  status: string;
+  createdAt: string;
+  reviewedAt?: string | null;
+  eventId?: string | null;
+}
+
+export interface AnalyzeTextInput {
+  text: string;
+  sourceRef?: string | null;
+}
+
+export interface AiAnalysisResult {
+  runId: string;
+  suggestions: ActivitySuggestion[];
+}
+
+export interface AiRun {
+  id: string;
+  provider: string;
+  model: string;
+  purpose: string;
+  promptSha256: string;
+  responseSha256?: string | null;
+  status: string;
+  errorCode?: string | null;
+  createdAt: string;
 }
 
 export interface EntityCounts {

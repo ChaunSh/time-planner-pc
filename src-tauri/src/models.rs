@@ -400,10 +400,71 @@ pub struct LanSyncResult {
     pub summary: SyncMergeSummary,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AiConfig {
+    pub base_url: String,
+    pub model: String,
+    pub has_api_key: bool,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SetAiConfigInput {
+    pub base_url: String,
+    pub model: String,
+    pub api_key: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ActivitySuggestion {
+    pub id: String,
+    pub source_kind: String,
+    pub source_ref: Option<String>,
+    pub title: String,
+    pub description: Option<String>,
+    pub location: Option<String>,
+    pub start_at: String,
+    pub end_at: String,
+    pub confidence: f64,
+    pub status: String,
+    pub created_at: String,
+    pub reviewed_at: Option<String>,
+    pub event_id: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AnalyzeTextInput {
+    pub text: String,
+    pub source_ref: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AiAnalysisResult {
+    pub run_id: String,
+    pub suggestions: Vec<ActivitySuggestion>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AiRun {
+    pub id: String,
+    pub provider: String,
+    pub model: String,
+    pub purpose: String,
+    pub prompt_sha256: String,
+    pub response_sha256: Option<String>,
+    pub status: String,
+    pub error_code: Option<String>,
+    pub created_at: String,
+}
+
 #[derive(Debug, Clone)]
 #[allow(dead_code)]
-pub struct LanPeerRecord {
-    pub id: String,
+pub struct LanPeerRecord {    pub id: String,
     pub name: String,
     pub fingerprint: String,
     pub token_hash: Option<String>,

@@ -102,6 +102,51 @@ pub fn delete_named_secret(_name: &str) -> Result<(), String> {
     Ok(())
 }
 
+#[cfg(target_os = "windows")]
+pub fn set_ai_api_key(value: &str) -> Result<(), String> {
+    let entry = keyring::Entry::new("Course Planner AI", "api-key")
+        .map_err(|_| "Windows secure storage is unavailable".to_string())?;
+    entry
+        .set_password(value)
+        .map_err(|_| "Windows secure storage rejected the AI key".to_string())
+}
+
+#[cfg(target_os = "windows")]
+pub fn get_ai_api_key() -> Result<Option<String>, String> {
+    let entry = keyring::Entry::new("Course Planner AI", "api-key")
+        .map_err(|_| "Windows secure storage is unavailable".to_string())?;
+    match entry.get_password() {
+        Ok(value) => Ok(Some(value)),
+        Err(keyring::Error::NoEntry) => Ok(None),
+        Err(_) => Err("Cannot read the AI key from Windows secure storage".to_string()),
+    }
+}
+
+#[cfg(target_os = "windows")]
+pub fn delete_ai_api_key() -> Result<(), String> {
+    let entry = keyring::Entry::new("Course Planner AI", "api-key")
+        .map_err(|_| "Windows secure storage is unavailable".to_string())?;
+    match entry.delete_credential() {
+        Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+        Err(_) => Err("Cannot remove the AI key from Windows secure storage".to_string()),
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn set_ai_api_key(_value: &str) -> Result<(), String> {
+    Err("AI is available on Windows only".to_string())
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn get_ai_api_key() -> Result<Option<String>, String> {
+    Ok(None)
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn delete_ai_api_key() -> Result<(), String> {
+    Ok(())
+}
+
 #[cfg(all(test, target_os = "windows"))]
 mod tests {
     #[test]

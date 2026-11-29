@@ -5,6 +5,11 @@ import type {
   CanvasDeadline,
   CanvasFeedStatus,
   CanvasFeedSyncResult,
+  ActivitySuggestion,
+  AiAnalysisResult,
+  AiConfig,
+  AiRun,
+  AnalyzeTextInput,
   CanvasImportSummary,
   CanvasParseResult,
   Course,
@@ -25,6 +30,7 @@ import type {
   ScheduleException,
   Semester,
   SemesterDate,
+  SetAiConfigInput,
   SisCourse,
   SisParseResult,
   UpdateCourseInput,
@@ -90,6 +96,18 @@ export const api = {
   mailServiceStatus: () => invoke<MailServiceStatus>("mail_service_status"),
   mailServiceCall: <T>(method: string, params: Record<string, unknown> = {}) =>
     invoke<T>("mail_service_call", { method, params }),
+  getAiConfig: () => invoke<AiConfig>("get_ai_config"),
+  setAiConfig: (input: SetAiConfigInput) =>
+    invoke<AiConfig>("set_ai_config", { input }),
+  analyzeText: (input: AnalyzeTextInput) =>
+    invoke<AiAnalysisResult>("analyze_text", { input }),
+  listActivitySuggestions: (status?: string) =>
+    invoke<ActivitySuggestion[]>("list_activity_suggestions", { status }),
+  acceptActivitySuggestion: (suggestionId: string) =>
+    invoke<ActivitySuggestion>("accept_activity_suggestion", { suggestionId }),
+  rejectActivitySuggestion: (suggestionId: string) =>
+    invoke<ActivitySuggestion>("reject_activity_suggestion", { suggestionId }),
+  listAiRuns: (limit = 20) => invoke<AiRun[]>("list_ai_runs", { limit }),
   importSisCourses: (semesterId: string, courses: SisCourse[]) =>
     invoke<ImportSummary>("import_sis_courses", {
       input: { semesterId, courses },

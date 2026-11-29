@@ -18,9 +18,9 @@ Details: [MIGRATION_TO_TAURI.md](MIGRATION_TO_TAURI.md).
 | Check | Command | Result |
 |---|---|---|
 | TypeScript type check | `npm run build` (`tsc`) | Pass |
-| Vite production bundle | `npm run build` | Pass, 53 modules |
+| Vite production bundle | `npm run build` | Pass, 54 modules |
 | Rust compile | `cargo check` | Pass |
-| Rust tests | `cargo test` | 28 passed, 0 failed |
+| Rust tests | `cargo test` | 32 passed, 0 failed |
 | Windows mail service | `dotnet build -c Release` | Pass, 0 warnings |
 | Android debug build | `tauri android build -d --apk --target aarch64` | Pass |
 | Android release build | `tauri android build --apk --target aarch64` | Pass |
@@ -30,7 +30,7 @@ Details: [MIGRATION_TO_TAURI.md](MIGRATION_TO_TAURI.md).
 
 Rust tests cover:
 
-- Migration idempotency and all v8 tables.
+- Migration idempotency and all v9 tables.
 - Semester insert/list/dashboard counts.
 - Semester update, first-semester auto-activation, active switching, archive/unarchive and delete.
 - Teaching-week patterns: every week, odd, even, normalized custom ranges, and invalid inputs.
@@ -42,6 +42,8 @@ Rust tests cover:
   newer-local conflict preservation, event deletion tombstone and semester deletion tombstone.
 - LAN device identity stability and paired-peer/token-hash registry.
 - Incremental bundle export filters by cursor; unchanged entities are omitted.
+- AI JSON validation, code-fence handling, invalid time ranges, HTTPS-only provider URLs, suggestion
+  storage and hash-only audit storage.
 - LAN pairing requires the matching certificate fingerprint; the client recomputes SHA-256 from the
   certificate PEM and rejects both a wrong fingerprint and an advertised-fingerprint mismatch.
 - Manual course creation with multiple sessions, transactional update, delete, and time/weekday validation.
@@ -155,6 +157,10 @@ Verification after the fix:
   removed afterward.
 - DPAPI token-cache persistence could not be exercised without a successful sign-in; the code path
   compiles, but persistence across a real session is unverified.
+- AI activity extraction was verified end-to-end against a local OpenAI-compatible mock, not a real
+  hosted provider: two pending suggestions were stored, accepting one created a calendar event and
+  linked its ID, rejecting the other created no event, and a success audit run stored hashes only.
+  The test key, suggestions, runs and events were removed afterward.
 - mDNS discovery was verified with a temporary advertised `_courseplanner._tcp.local.` service; the
   Tauri discovery command and Settings UI returned ID, name, address, port and fingerprint, and the
   “Use” action filled the pairing form.

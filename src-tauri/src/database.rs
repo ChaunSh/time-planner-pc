@@ -8,12 +8,13 @@ use tauri::{AppHandle, Manager};
 use uuid::Uuid;
 
 use crate::models::{
-    CalendarEvent, CanvasDeadline, CanvasImportSummary, ClassSession, Course, CourseSessionInput,
-    CourseWriteInput, CreateCourseInput, CreateEventInput, CreateScheduleExceptionInput,
-    CreateSemesterDateInput, CreateSemesterInput, DashboardState, DeviceIdentity, EntityCounts,
-    ImportSummary, LanPeer, LanPeerRecord, ScheduleException, Semester, SemesterDate, SyncBundle,
-    SyncCourse, SyncDeadline, SyncDeletion, SyncEvent, SyncMergeSummary, SyncSession,
-    UpdateCourseInput, UpdateEventInput, UpdateSemesterInput,
+    ActivitySuggestion, AiRun, CalendarEvent, CanvasDeadline, CanvasImportSummary, ClassSession,
+    Course, CourseSessionInput, CourseWriteInput, CreateCourseInput,
+    CreateEventInput, CreateScheduleExceptionInput, CreateSemesterDateInput, CreateSemesterInput,
+    DashboardState, DeviceIdentity, EntityCounts, ImportSummary, LanPeer, LanPeerRecord,
+    ScheduleException, Semester, SemesterDate, SyncBundle, SyncCourse, SyncDeadline, SyncDeletion,
+    SyncEvent, SyncMergeSummary, SyncSession, UpdateCourseInput, UpdateEventInput,
+    UpdateSemesterInput,
 };
 use crate::services::canvas::parse_canvas_ics;
 use crate::services::sis::SisCourse;
@@ -166,6 +167,34 @@ CREATE TABLE lan_peers (
 );
 "#, r#"
 ALTER TABLE lan_peers ADD COLUMN sync_cursor TEXT;
+"#, r#"
+CREATE TABLE ai_activity_suggestions (
+    id TEXT PRIMARY KEY NOT NULL,
+    source_kind TEXT NOT NULL,
+    source_ref TEXT,
+    title TEXT NOT NULL,
+    description TEXT,
+    location TEXT,
+    start_at TEXT NOT NULL,
+    end_at TEXT NOT NULL,
+    confidence REAL NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending',
+    created_at TEXT NOT NULL,
+    reviewed_at TEXT,
+    event_id TEXT
+);
+CREATE INDEX idx_ai_suggestions_status ON ai_activity_suggestions(status, created_at);
+CREATE TABLE ai_runs (
+    id TEXT PRIMARY KEY NOT NULL,
+    provider TEXT NOT NULL,
+    model TEXT NOT NULL,
+    purpose TEXT NOT NULL,
+    prompt_sha256 TEXT NOT NULL,
+    response_sha256 TEXT,
+    status TEXT NOT NULL,
+    error_code TEXT,
+    created_at TEXT NOT NULL
+);
 "#];
 
 pub struct Database {
@@ -2137,6 +2166,176 @@ impl Database {
         Ok(summary)
     }
 
+    pub fn insert_ai_result(
+        &self,
+        run: &AiRun,
+        suggestions: &[ActivitySuggestion],
+    ) -> Result<(), String> {
+        let mut conn = self
+            .conn
+            .lock()
+            .map_err(|_| "Local database lock is unavailable".to_string())?;
+        let transaction = conn
+            .transaction()
+            .map_err(|error| format!("Cannot start AI result transaction: {error}"))?;
+        transaction
+            .execute(
+                "INSERT INTO ai_runs
+                    (id, provider, model, purpose, prompt_sha256, response_sha256, status,
+                     error_code, created_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                params![
+                    run.id,
+                    run.provider,
+                    run.model,
+                    run.purpose,
+                    run.prompt_sha256,
+                    run.response_sha256,
+                    run.status,
+                    run.error_code,
+                    run.created_at
+                ],
+            )
+            .map_err(|error| format!("Cannot store AI run: {error}"))?;
+        for suggestion in suggestions {
+            transaction
+                .execute(
+                    "INSERT INTO ai_activity_suggestions
+                        (id, source_kind, source_ref, title, description, location, start_at,
+                         end_at, confidence, status, created_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 'pending', ?10)",
+                    params![
+                        suggestion.id,
+                        suggestion.source_kind,
+                        suggestion.source_ref,
+                        suggestion.title,
+                        suggestion.description,
+                        suggestion.location,
+                        suggestion.start_at,
+                        suggestion.end_at,
+                        suggestion.confidence,
+                        suggestion.created_at
+                    ],
+                )
+                .map_err(|error| format!("Cannot store AI suggestion: {error}"))?;
+        }
+        transaction
+            .commit()
+            .map_err(|error| format!("Cannot commit AI result: {error}"))
+    }
+
+    pub fn list_activity_suggestions(
+        &self,
+        status: Option<&str>,
+    ) -> Result<Vec<ActivitySuggestion>, String> {
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| "Local database lock is unavailable".to_string())?;
+        let sql = if status.is_some() {
+            "SELECT id, source_kind, source_ref, title, description, location, start_at, end_at,
+                    confidence, status, created_at, reviewed_at, event_id
+             FROM ai_activity_suggestions WHERE status = ?1
+             ORDER BY created_at DESC"
+        } else {
+            "SELECT id, source_kind, source_ref, title, description, location, start_at, end_at,
+                    confidence, status, created_at, reviewed_at, event_id
+             FROM ai_activity_suggestions
+             ORDER BY CASE status WHEN 'pending' THEN 0 ELSE 1 END, created_at DESC"
+        };
+        let mut statement = conn
+            .prepare(sql)
+            .map_err(|error| format!("Cannot prepare AI suggestions: {error}"))?;
+        if let Some(status) = status {
+            statement
+                .query_map(params![status], map_activity_suggestion)
+                .map_err(|error| format!("Cannot read AI suggestions: {error}"))?
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|error| format!("Cannot decode AI suggestions: {error}"))
+        } else {
+            statement
+                .query_map([], map_activity_suggestion)
+                .map_err(|error| format!("Cannot read AI suggestions: {error}"))?
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|error| format!("Cannot decode AI suggestions: {error}"))
+        }
+    }
+
+    pub fn get_activity_suggestion(&self, suggestion_id: &str) -> Result<ActivitySuggestion, String> {
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| "Local database lock is unavailable".to_string())?;
+        conn.query_row(
+            "SELECT id, source_kind, source_ref, title, description, location, start_at, end_at,
+                    confidence, status, created_at, reviewed_at, event_id
+             FROM ai_activity_suggestions WHERE id = ?1",
+            params![suggestion_id],
+            map_activity_suggestion,
+        )
+        .optional()
+        .map_err(|error| format!("Cannot read AI suggestion: {error}"))?
+        .ok_or_else(|| "AI suggestion not found".to_string())
+    }
+
+    pub fn mark_activity_suggestion(
+        &self,
+        suggestion_id: &str,
+        status: &str,
+        event_id: Option<&str>,
+    ) -> Result<(), String> {
+        if status != "accepted" && status != "rejected" {
+            return Err("AI suggestion status must be accepted or rejected".to_string());
+        }
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| "Local database lock is unavailable".to_string())?;
+        let changed = conn
+            .execute(
+                "UPDATE ai_activity_suggestions
+                 SET status = ?1, reviewed_at = ?2, event_id = ?3
+                 WHERE id = ?4 AND status = 'pending'",
+                params![status, Utc::now().to_rfc3339(), event_id, suggestion_id],
+            )
+            .map_err(|error| format!("Cannot review AI suggestion: {error}"))?;
+        if changed == 0 {
+            return Err("AI suggestion is missing or already reviewed".to_string());
+        }
+        Ok(())
+    }
+
+    pub fn list_ai_runs(&self, limit: i64) -> Result<Vec<AiRun>, String> {
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| "Local database lock is unavailable".to_string())?;
+        let mut statement = conn
+            .prepare(
+                "SELECT id, provider, model, purpose, prompt_sha256, response_sha256, status,
+                        error_code, created_at
+                 FROM ai_runs ORDER BY created_at DESC LIMIT ?1",
+            )
+            .map_err(|error| format!("Cannot prepare AI runs: {error}"))?;
+        statement
+            .query_map(params![limit], |row| {
+                Ok(AiRun {
+                    id: row.get(0)?,
+                    provider: row.get(1)?,
+                    model: row.get(2)?,
+                    purpose: row.get(3)?,
+                    prompt_sha256: row.get(4)?,
+                    response_sha256: row.get(5)?,
+                    status: row.get(6)?,
+                    error_code: row.get(7)?,
+                    created_at: row.get(8)?,
+                })
+            })
+            .map_err(|error| format!("Cannot read AI runs: {error}"))?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|error| format!("Cannot decode AI runs: {error}"))
+    }
+
     pub fn dashboard(&self) -> Result<DashboardState, String> {
         let conn = self
             .conn
@@ -2395,6 +2594,24 @@ fn incoming_is_newer(incoming: &str, local: &str) -> bool {
         (Ok(incoming), Ok(local)) => incoming > local,
         _ => incoming > local,
     }
+}
+
+fn map_activity_suggestion(row: &rusqlite::Row<'_>) -> rusqlite::Result<ActivitySuggestion> {
+    Ok(ActivitySuggestion {
+        id: row.get(0)?,
+        source_kind: row.get(1)?,
+        source_ref: row.get(2)?,
+        title: row.get(3)?,
+        description: row.get(4)?,
+        location: row.get(5)?,
+        start_at: row.get(6)?,
+        end_at: row.get(7)?,
+        confidence: row.get(8)?,
+        status: row.get(9)?,
+        created_at: row.get(10)?,
+        reviewed_at: row.get(11)?,
+        event_id: row.get(12)?,
+    })
 }
 
 fn timestamp_after(value: &str, since: DateTime<Utc>) -> bool {
@@ -3143,7 +3360,7 @@ mod tests {
         migrate(&mut conn).expect("second migration");
 
         let version = current_schema_version(&conn).expect("read schema version");
-        assert_eq!(version, 8);
+        assert_eq!(version, 9);
 
         for table in [
             "semesters",
@@ -3156,6 +3373,8 @@ mod tests {
             "semester_dates",
             "sync_deletions",
             "lan_peers",
+            "ai_activity_suggestions",
+            "ai_runs",
         ] {
             let exists: i64 = conn
                 .query_row(
@@ -3187,7 +3406,7 @@ mod tests {
         assert!(!semesters[0].is_archived);
 
         let dashboard = database.dashboard().expect("read dashboard");
-        assert_eq!(dashboard.schema_version, 8);
+        assert_eq!(dashboard.schema_version, 9);
         assert_eq!(dashboard.counts.semesters, 1);
         assert_eq!(dashboard.counts.courses, 0);
         assert_eq!(dashboard.semesters.len(), 1);
@@ -3881,6 +4100,53 @@ mod tests {
         );
         database.delete_lan_peer("peer-1").expect("delete peer");
         assert!(database.list_lan_peers().expect("list").is_empty());
+    }
+
+    #[test]
+    fn ai_suggestions_are_stored_and_reviewed() {
+        let database = test_database();
+        let suggestion = ActivitySuggestion {
+            id: "suggestion-1".to_string(),
+            source_kind: "text".to_string(),
+            source_ref: Some("test".to_string()),
+            title: "AI meeting".to_string(),
+            description: None,
+            location: None,
+            start_at: "2026-09-01T09:00:00+08:00".to_string(),
+            end_at: "2026-09-01T10:00:00+08:00".to_string(),
+            confidence: 0.9,
+            status: "pending".to_string(),
+            created_at: "2026-11-29T00:00:00Z".to_string(),
+            reviewed_at: None,
+            event_id: None,
+        };
+        let run = AiRun {
+            id: "run-1".to_string(),
+            provider: "openai-compatible".to_string(),
+            model: "test-model".to_string(),
+            purpose: "activity_extraction".to_string(),
+            prompt_sha256: "prompt".to_string(),
+            response_sha256: Some("response".to_string()),
+            status: "success".to_string(),
+            error_code: None,
+            created_at: "2026-11-29T00:00:00Z".to_string(),
+        };
+        database
+            .insert_ai_result(&run, &[suggestion])
+            .expect("insert ai result");
+        let pending = database
+            .list_activity_suggestions(Some("pending"))
+            .expect("pending");
+        assert_eq!(pending.len(), 1);
+        assert_eq!(pending[0].title, "AI meeting");
+        database
+            .mark_activity_suggestion("suggestion-1", "rejected", None)
+            .expect("reject");
+        assert!(database
+            .list_activity_suggestions(Some("pending"))
+            .expect("pending")
+            .is_empty());
+        assert_eq!(database.list_ai_runs(10).expect("runs").len(), 1);
     }
 
     #[test]

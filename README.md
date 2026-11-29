@@ -51,6 +51,10 @@ Cross-platform academic calendar and productivity application for **Windows** an
   DPAPI token persistence, IMAP Inbox envelope-metadata SQLite cache, metadata retention cleanup and
   cache statistics. Full bodies, attachments, background sync and AI are not implemented yet; a
   successful tenant login remains unverified.
+- Windows-only AI activity review: OpenAI-compatible extraction, API key in Windows Credential
+  Manager, structured pending suggestions, explicit accept/reject, calendar event creation only after
+  approval, and hash-only audit runs. Direct email-to-AI piping and hosted-provider verification are
+  not done yet.
 - SIS import preview and confirmation; imported courses/sessions are persisted to SQLite.
 - Canvas Calendar Feed (ICS) parsing with UTC/IANA time zones, all-day dates, UID dedupe and
   cancellation handling.
@@ -138,5 +142,6 @@ docs/                 Architecture, migration plan, toolchain and QA docs
 - [Synchronization core](docs/SYNC_CORE.md)
 - [LAN pairing and synchronization](docs/LAN_SYNC.md)
 - [Windows mail service IPC](docs/MAIL_IPC.md)
+- [AI activity review](docs/AI_REVIEW.md)
 - [QA report](docs/QA_REPORT.md)
 - [Historical Flutter toolchain note](docs/TOOLCHAIN.md) — superseded

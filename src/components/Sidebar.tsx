@@ -1,4 +1,5 @@
 import { Icon, type IconName } from "./Icon";
+import { useAppInfo } from "../hooks/useAppInfo";
 import { usePreferences } from "../i18n";
 import type { PageId, Semester } from "../types";
 
@@ -9,16 +10,19 @@ interface SidebarProps {
   onNewSemester: () => void;
 }
 
-const navItems: Array<{ id: PageId; icon: IconName; labelKey: "nav.calendar" | "nav.courses" | "nav.semesters" | "nav.canvas" | "nav.settings" }> = [
+const navItems: Array<{ id: PageId; icon: IconName; labelKey: "nav.calendar" | "nav.courses" | "nav.semesters" | "nav.canvas" | "nav.ai" | "nav.settings" }> = [
   { id: "calendar", icon: "calendar", labelKey: "nav.calendar" },
   { id: "courses", icon: "book", labelKey: "nav.courses" },
   { id: "semesters", icon: "graduation", labelKey: "nav.semesters" },
   { id: "canvas", icon: "clock", labelKey: "nav.canvas" },
+  { id: "ai", icon: "sparkles", labelKey: "nav.ai" },
   { id: "settings", icon: "settings", labelKey: "nav.settings" },
 ];
 
 export function Sidebar({ page, onNavigate, semester, onNewSemester }: SidebarProps) {
   const { t } = usePreferences();
+  const { info } = useAppInfo();
+  const visibleNav = navItems.filter((item) => item.id !== "ai" || info?.platform === "windows");
 
   return (
     <aside className="sidebar" aria-label={t("app.name")}>
@@ -33,7 +37,7 @@ export function Sidebar({ page, onNavigate, semester, onNewSemester }: SidebarPr
       </div>
 
       <nav className="sidebar__nav">
-        {navItems.map((item) => (
+        {visibleNav.map((item) => (
           <button
             key={item.id}
             type="button"
@@ -70,9 +74,11 @@ export function Sidebar({ page, onNavigate, semester, onNewSemester }: SidebarPr
 
 export function MobileNav({ page, onNavigate }: { page: PageId; onNavigate: (page: PageId) => void }) {
   const { t } = usePreferences();
+  const { info } = useAppInfo();
+  const visibleNav = navItems.filter((item) => item.id !== "ai" || info?.platform === "windows");
   return (
     <nav className="mobile-nav" aria-label={t("app.name")}>
-      {navItems.map((item) => (
+      {visibleNav.map((item) => (
         <button
           key={item.id}
           type="button"

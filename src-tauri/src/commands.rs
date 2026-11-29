@@ -6,10 +6,11 @@ use tauri::{AppHandle, State};
 use crate::database::Database;
 use crate::models::{
     AppInfo, CalendarEvent, CanvasDeadline, CanvasFeedStatus, CanvasFeedSyncResult,
+    ActivitySuggestion, AiAnalysisResult, AiConfig, AiRun, AnalyzeTextInput,
     CanvasImportSummary, Course, CreateCourseInput, CreateEventInput, CreateScheduleExceptionInput,
     CreateSemesterDateInput, CreateSemesterInput, DashboardState, DeviceIdentity, ImportSummary,
     LanDiscovery, LanPeer, LanServerInfo, LanSyncResult, PairLanInput, ScheduleException, Semester,
-    SemesterDate, SyncBundle, SyncMergeSummary, UpdateCourseInput, UpdateEventInput,
+    SemesterDate, SetAiConfigInput, SyncBundle, SyncMergeSummary, UpdateCourseInput, UpdateEventInput,
     UpdateSemesterInput,
 };
 use crate::services::canvas::{parse_canvas_ics, CanvasParseResult};
@@ -303,6 +304,56 @@ pub async fn mail_service_call(
     })
     .await
     .map_err(|error| format!("Mail service task failed: {error}"))?
+}
+
+#[tauri::command]
+pub fn get_ai_config(db: State<'_, Database>) -> Result<AiConfig, String> {
+    crate::services::ai::get_config(&db)
+}
+
+#[tauri::command]
+pub fn set_ai_config(
+    db: State<'_, Database>,
+    input: SetAiConfigInput,
+) -> Result<AiConfig, String> {
+    crate::services::ai::set_config(&db, input)
+}
+
+#[tauri::command]
+pub async fn analyze_text(
+    db: State<'_, Database>,
+    input: AnalyzeTextInput,
+) -> Result<AiAnalysisResult, String> {
+    crate::services::ai::analyze_text(&db, input).await
+}
+
+#[tauri::command]
+pub fn list_activity_suggestions(
+    db: State<'_, Database>,
+    status: Option<String>,
+) -> Result<Vec<ActivitySuggestion>, String> {
+    db.list_activity_suggestions(status.as_deref())
+}
+
+#[tauri::command]
+pub fn accept_activity_suggestion(
+    db: State<'_, Database>,
+    suggestion_id: String,
+) -> Result<ActivitySuggestion, String> {
+    crate::services::ai::accept_suggestion(&db, &suggestion_id)
+}
+
+#[tauri::command]
+pub fn reject_activity_suggestion(
+    db: State<'_, Database>,
+    suggestion_id: String,
+) -> Result<ActivitySuggestion, String> {
+    crate::services::ai::reject_suggestion(&db, &suggestion_id)
+}
+
+#[tauri::command]
+pub fn list_ai_runs(db: State<'_, Database>, limit: Option<i64>) -> Result<Vec<AiRun>, String> {
+    db.list_ai_runs(limit.unwrap_or(20).clamp(1, 100))
 }
 
 #[tauri::command]

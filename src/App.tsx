@@ -5,6 +5,7 @@ import { TopBar } from "./components/TopBar";
 import { SemesterDialog } from "./components/SemesterDialog";
 import { SemesterDatesDialog } from "./components/SemesterDatesDialog";
 import { CalendarPage } from "./pages/CalendarPage";
+import { AiPage } from "./pages/AiPage";
 import { CanvasPage } from "./pages/CanvasPage";
 import { CoursesPage } from "./pages/CoursesPage";
 import { SemestersPage } from "./pages/SemestersPage";
@@ -132,6 +133,7 @@ function App() {
               onDates={setDatesSemester}
             />
           )}
+          {page === "ai" && <AiPage onRefresh={refresh} />}
           {page === "settings" && <SettingsPage />}
         </main>
 

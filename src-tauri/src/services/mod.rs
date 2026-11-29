@@ -1,3 +1,4 @@
+pub mod ai;
 pub mod canvas;
 pub mod canvas_feed;
 pub mod lan;

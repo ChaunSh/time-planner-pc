@@ -1325,6 +1325,166 @@
   font-weight: 600;
 }
 
+/* AI activity review */
+.ai-config-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr) minmax(0, 1fr);
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.ai-analyze-card {
+  padding: 16px;
+  border-radius: var(--radius-lg);
+  background: var(--surface-container-low);
+}
+
+.ai-analyze-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.ai-analyze-head h3 {
+  font-size: 15px;
+}
+
+.ai-analyze-head p {
+  max-width: 560px;
+  margin-top: 4px;
+  color: var(--on-surface-variant);
+  font-size: 11px;
+}
+
+.ai-analyze-card textarea {
+  width: 100%;
+  min-height: 110px;
+  padding: 10px;
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 55%, transparent);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--on-surface);
+  font: inherit;
+  font-size: 12px;
+  resize: vertical;
+}
+
+.ai-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  margin: 18px 0 8px;
+}
+
+.ai-section-head h3 {
+  font-size: 14px;
+}
+
+.ai-suggestion-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 10px;
+}
+
+.ai-suggestion-card {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 12px;
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 45%, transparent);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.ai-suggestion-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ai-suggestion-head strong {
+  font-size: 13px;
+}
+
+.ai-suggestion-card > p {
+  color: var(--on-surface-variant);
+  font-size: 11px;
+}
+
+.ai-suggestion-body {
+  max-height: 70px;
+  overflow: hidden;
+  color: var(--on-surface) !important;
+}
+
+.ai-suggestion-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 8px;
+}
+
+.ai-reviewed-list,
+.ai-run-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ai-reviewed-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-container-low);
+}
+
+.ai-reviewed-row > div {
+  min-width: 0;
+  flex: 1;
+}
+
+.ai-reviewed-row strong {
+  font-size: 11px;
+}
+
+.ai-reviewed-row p {
+  color: var(--on-surface-variant);
+  font-size: 10px;
+}
+
+.ai-run-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border-bottom: 1px solid color-mix(in srgb, var(--outline-variant) 30%, transparent);
+  color: var(--on-surface-variant);
+  font-size: 10px;
+}
+
+.ai-run-row code {
+  font-size: 9px;
+}
+
+.ai-run-row small {
+  margin-left: auto;
+  font-size: 9px;
+}
+
+@media (max-width: 700px) {
+  .ai-config-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* Microsoft 365 mail service */
 .mail-service-row {
   display: flex;

@@ -144,7 +144,7 @@ If a legacy Course Planner database is discovered later, the migration procedure
 | 8 | Calendar day/week/month/agenda views | Four views + event create/edit/details/delete implemented; course sessions and Canvas deadlines projected into all views |
 | 9 | Canvas ICS import and deadline state | ICS parser, UID upsert, cancellation and submission preservation implemented; deadlines projected into all calendar views; Windows feed URL secure storage and automatic refresh implemented |
 | 10 | LAN pairing and incremental sync | Windows HTTPS pairing (fingerprint + code), hashed bearer tokens, certificate pinning, mDNS discovery, incremental cursor sync, LWW merge and tombstones implemented; Android transport, QR pairing and conflict-review UI pending |
-| 11 | Windows email sidecar, AI, retention | .NET 10 sidecar with Named Pipe, MSAL device-code auth, DPAPI token cache, IMAP envelope metadata SQLite cache and metadata retention cleanup implemented; full bodies/attachments, background sync, AI and raw-AI cleanup pending; successful tenant login unverified |
+| 11 | Windows email sidecar, AI, retention | .NET sidecar with MSAL/DPAPI/IMAP metadata cache and metadata retention; AI activity extraction, review UI, hash-only audit, schema v9 implemented; full email bodies/attachments, background sync, AI email piping, raw-AI cleanup and real tenant login pending |
 | 12 | Windows widget and Android AppWidget | Planned |
 
 ## 7. Risks and controls
