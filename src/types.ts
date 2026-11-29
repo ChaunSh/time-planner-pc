@@ -181,3 +181,16 @@ export interface CanvasImportSummary {
   warnings: string[];
 }
 
+export interface CanvasFeedStatus {
+  configured: boolean;
+  host?: string | null;
+  lastSyncedAt?: string | null;
+  autoRefreshMinutes: number;
+  secureStorageAvailable: boolean;
+}
+
+export interface CanvasFeedSyncResult {
+  summary: CanvasImportSummary;
+  syncedAt: string;
+}
+

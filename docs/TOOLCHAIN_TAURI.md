@@ -17,6 +17,8 @@
 | TypeScript | 6.x |
 | Vite | 8.x |
 | SQLite | `rusqlite` 0.43 with bundled SQLite |
+| HTTP | `reqwest` 0.12 with rustls (Canvas ICS fetch) |
+| Windows secret storage | `keyring` 3 with `windows-native` (Credential Manager) |
 | Windows C++ | Visual Studio Build Tools 2022 17.14, Windows SDK 10.0.26100 |
 | Android SDK | API 36, build-tools 36.0.0 |
 | Android NDK | 28.2.13676358 |

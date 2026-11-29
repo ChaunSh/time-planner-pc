@@ -148,3 +148,22 @@ pub struct CanvasImportSummary {
     pub warnings: Vec<String>,
 }
 
+/// The feed URL itself never leaves Rust. The frontend only receives the
+/// non-secret host and synchronization metadata.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CanvasFeedStatus {
+    pub configured: bool,
+    pub host: Option<String>,
+    pub last_synced_at: Option<String>,
+    pub auto_refresh_minutes: i64,
+    pub secure_storage_available: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CanvasFeedSyncResult {
+    pub summary: CanvasImportSummary,
+    pub synced_at: String,
+}
+

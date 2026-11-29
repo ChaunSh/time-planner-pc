@@ -18,9 +18,9 @@ Details: [MIGRATION_TO_TAURI.md](MIGRATION_TO_TAURI.md).
 | Check | Command | Result |
 |---|---|---|
 | TypeScript type check | `npm run build` (`tsc`) | Pass |
-| Vite production bundle | `npm run build` | Pass, 44 modules |
+| Vite production bundle | `npm run build` | Pass, 46 modules |
 | Rust compile | `cargo check` | Pass |
-| Rust tests | `cargo test` | 16 passed, 0 failed |
+| Rust tests | `cargo test` | 19 passed, 0 failed |
 | Android debug build | `tauri android build -d --apk --target aarch64` | Pass |
 | Android release build | `tauri android build --apk --target aarch64` | Pass |
 | Android signature verification | `apksigner verify --verbose` | v2 and v3 verified |
@@ -39,6 +39,8 @@ Rust tests cover:
 - Calendar event create/list/complete/delete and invalid time-range rejection.
 - Canvas ICS valid feed, all-day dates, IANA time zones, duplicate UID and cancellation.
 - Canvas re-import preserving manual submission status.
+- Canvas feed URL accepts HTTPS only and rejects relative/userinfo/insecure URLs.
+- Windows Credential Manager write/read/delete round-trip for the Canvas feed secret.
 
 ## 3. Release artifacts
 
@@ -87,6 +89,10 @@ Verification after the fix:
 - No `msedgewebview2` crash event on successful startup.
 - Canvas deadline projection into the Week view was verified with a temporary seeded deadline
   (all-day row); the test rows were removed afterward.
+- Canvas feed commands were exercised through the WebView2 debug protocol: HTTP was rejected,
+  an HTTPS test URL was stored in Windows Credential Manager, status returned only its host,
+  connection failure produced an actionable error, and the credential was removed.
+- The Canvas feed card rendered with a password-type URL field and automatic-refresh selector.
 
 **Status: Windows build + interactive runtime = verified on this host.**
 

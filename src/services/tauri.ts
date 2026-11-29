@@ -3,6 +3,8 @@ import type {
   AppInfo,
   CalendarEvent,
   CanvasDeadline,
+  CanvasFeedStatus,
+  CanvasFeedSyncResult,
   CanvasImportSummary,
   CanvasParseResult,
   Course,
@@ -45,6 +47,13 @@ export const api = {
     invoke<CanvasDeadline[]>("list_canvas_deadlines", { includeCancelled }),
   setCanvasSubmission: (deadlineId: string, submitted: boolean) =>
     invoke<void>("set_canvas_submission", { deadlineId, submitted }),
+  getCanvasFeedStatus: () => invoke<CanvasFeedStatus>("get_canvas_feed_status"),
+  saveCanvasFeedUrl: (url: string) =>
+    invoke<CanvasFeedStatus>("save_canvas_feed_url", { url }),
+  clearCanvasFeedUrl: () => invoke<CanvasFeedStatus>("clear_canvas_feed_url"),
+  setCanvasFeedRefreshMinutes: (minutes: number) =>
+    invoke<CanvasFeedStatus>("set_canvas_feed_refresh_minutes", { minutes }),
+  syncCanvasFeed: () => invoke<CanvasFeedSyncResult>("sync_canvas_feed"),
 };
 
 export function errorMessage(error: unknown): string {

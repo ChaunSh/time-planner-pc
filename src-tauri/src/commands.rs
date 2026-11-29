@@ -3,11 +3,13 @@ use tauri::{AppHandle, State};
 
 use crate::database::Database;
 use crate::models::{
-    AppInfo, CalendarEvent, CanvasDeadline, CanvasImportSummary, Course, CreateEventInput,
-    CreateSemesterInput, DashboardState, ImportSummary, Semester,
+    AppInfo, CalendarEvent, CanvasDeadline, CanvasFeedStatus, CanvasFeedSyncResult,
+    CanvasImportSummary, Course, CreateEventInput, CreateSemesterInput, DashboardState,
+    ImportSummary, Semester,
 };
-use crate::services::sis::{parse_sis_text, SisCourse, SisParseResult};
 use crate::services::canvas::{parse_canvas_ics, CanvasParseResult};
+use crate::services::canvas_feed;
+use crate::services::sis::{parse_sis_text, SisCourse, SisParseResult};
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -126,4 +128,37 @@ pub fn set_canvas_submission(
     submitted: bool,
 ) -> Result<(), String> {
     db.set_canvas_submission(&deadline_id, submitted)
+}
+
+#[tauri::command]
+pub fn get_canvas_feed_status(db: State<'_, Database>) -> Result<CanvasFeedStatus, String> {
+    canvas_feed::status(&db)
+}
+
+#[tauri::command]
+pub fn save_canvas_feed_url(
+    db: State<'_, Database>,
+    url: String,
+) -> Result<CanvasFeedStatus, String> {
+    canvas_feed::save_url(&db, &url)
+}
+
+#[tauri::command]
+pub fn clear_canvas_feed_url(db: State<'_, Database>) -> Result<CanvasFeedStatus, String> {
+    canvas_feed::clear_url(&db)
+}
+
+#[tauri::command]
+pub fn set_canvas_feed_refresh_minutes(
+    db: State<'_, Database>,
+    minutes: i64,
+) -> Result<CanvasFeedStatus, String> {
+    canvas_feed::set_refresh_minutes(&db, minutes)
+}
+
+#[tauri::command]
+pub async fn sync_canvas_feed(
+    db: State<'_, Database>,
+) -> Result<CanvasFeedSyncResult, String> {
+    canvas_feed::sync(db.inner()).await
 }

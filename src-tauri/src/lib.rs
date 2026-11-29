@@ -24,6 +24,8 @@ pub fn run() {
             #[cfg(desktop)]
             let builder = builder.center();
             builder.build()?;
+
+            services::canvas_feed::spawn_auto_refresh(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -42,6 +44,11 @@ pub fn run() {
             commands::parse_canvas_ics_command,
             commands::list_canvas_deadlines,
             commands::set_canvas_submission,
+            commands::get_canvas_feed_status,
+            commands::save_canvas_feed_url,
+            commands::clear_canvas_feed_url,
+            commands::set_canvas_feed_refresh_minutes,
+            commands::sync_canvas_feed,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Course Planner");

@@ -65,12 +65,22 @@ or isolated in native modules. Android must not contain email or AI execution co
 | `import_canvas_ics` | `text` | `CanvasImportSummary` | UID upsert; preserves submission status |
 | `list_canvas_deadlines` | `includeCancelled?` | `CanvasDeadline[]` | Cancelled items hidden by default |
 | `set_canvas_submission` | `{ deadlineId, submitted }` | none | Local status only; never submits to Canvas |
+| `get_canvas_feed_status` | none | `CanvasFeedStatus` | Returns host/last-sync metadata only; never the URL |
+| `save_canvas_feed_url` | `url` | `CanvasFeedStatus` | Validates HTTPS, stores in Windows Credential Manager |
+| `clear_canvas_feed_url` | none | `CanvasFeedStatus` | Removes credential and sync timestamp |
+| `set_canvas_feed_refresh_minutes` | `minutes` | `CanvasFeedStatus` | 0 disables automatic refresh; max 1440 |
+| `sync_canvas_feed` | none | `CanvasFeedSyncResult` | Fetches/imports ICS; URL stays inside Rust |
 
 Rules:
 
 - The frontend never opens SQLite directly.
 - The frontend receives only structured schedule data.
 - Tokens, email bodies, and raw AI prompts must never cross this IPC boundary.
+- The Canvas feed URL is a credential. It is stored in Windows Credential Manager via `keyring`,
+  never returned by `get_canvas_feed_status`, never logged, and never placed in SQLite or sync
+  payloads. Android does not expose feed-URL configuration; it keeps pasted-ICS import.
+- A Windows-only background task checks the configured refresh interval every minute and emits
+  `canvas-feed-synced` / `canvas-feed-sync-failed` events containing only non-secret data.
 - New commands must be added to `generate_handler!` and the capability model reviewed.
 
 ## 4. Database v2

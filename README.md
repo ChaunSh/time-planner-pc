@@ -38,8 +38,10 @@ Cross-platform academic calendar and productivity application for **Windows** an
 - Canvas Calendar Feed (ICS) parsing with UTC/IANA time zones, all-day dates, UID dedupe and
   cancellation handling.
 - Canvas deadline import preview, manual submission status and preservation across re-imports.
-- Canvas deadlines projected into Week, Day, Month and Agenda calendar views with completion
-  routing back to the deadline record.
+- Canvas calendars are added to Week, Day, Month and Agenda views with completion routing back to
+  the deadline record.
+- Canvas Calendar Feed URL configuration on Windows with Windows Credential Manager storage,
+  HTTPS/ICS validation, manual sync, and configurable automatic refresh.
 - Generated Windows and Android app icons.
 
 ## Development
@@ -89,13 +91,12 @@ permissions.
 See [docs/QA_REPORT.md](docs/QA_REPORT.md) for the full report and known limitations.
 
 - Frontend TypeScript/Vite production build: **pass**
-- Rust `cargo check` and 16 tests: **pass**
-- Windows release executable + NSIS installer: **built**
-- Windows interactive runtime: **verified** (Tauri window + React UI + SQLite startup)
+- Rust `cargo check` and 19 tests: **pass**
+- Windows release exe: **built and verified** (Tauri 2.13, React UI, SQLite, Canvas feed)
+- Windows installer: **not regenerated** while the overall target is in progress
 - Windows startup caveat: workspace integrity must be Medium; use
   `scripts/fix-windows-webview-integrity.ps1` if DSH marks it Low
-- Android aarch64 debug APK: **built**
-- Android aarch64 signed release APK: **built and signature-verified**
+- Android debug/release APK: previously built; **not regenerated** after the latest source changes
 - Android runtime on emulator/device: **not yet tested**
 
 ## Repository layout
@@ -114,5 +115,6 @@ docs/                 Architecture, migration plan, toolchain and QA docs
 - [Migration plan](docs/MIGRATION_TO_TAURI.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [Tauri toolchain](docs/TOOLCHAIN_TAURI.md)
+- [Canvas feed security](docs/CANVAS_FEED.md)
 - [QA report](docs/QA_REPORT.md)
 - [Historical Flutter toolchain note](docs/TOOLCHAIN.md) — superseded

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { listen } from "@tauri-apps/api/event";
 import { Icon } from "../components/Icon";
 import { EmptyState } from "../components/EmptyState";
+import { CanvasFeedCard } from "../components/CanvasFeedCard";
 import { CanvasImportDialog } from "../components/CanvasImportDialog";
 import { usePreferences } from "../i18n";
 import { api, errorMessage } from "../services/tauri";
@@ -47,6 +49,19 @@ export function CanvasPage({ onRefresh }: CanvasPageProps) {
     void loadDeadlines();
   }, [loadDeadlines]);
 
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    void listen("canvas-feed-synced", () => {
+      void loadDeadlines();
+      void onRefresh();
+    }).then((stop) => {
+      unlisten = stop;
+    });
+    return () => {
+      unlisten?.();
+    };
+  }, [loadDeadlines, onRefresh]);
+
   const stats = useMemo(() => {
     const active = deadlines.filter((deadline) => !deadline.cancelled);
     return {
@@ -58,6 +73,11 @@ export function CanvasPage({ onRefresh }: CanvasPageProps) {
 
   const handleImported = async (summary: CanvasImportSummary) => {
     setNotice(t("canvas.imported", { inserted: summary.inserted, updated: summary.updated }));
+    await loadDeadlines();
+    await onRefresh();
+  };
+
+  const handleFeedSynced = async () => {
     await loadDeadlines();
     await onRefresh();
   };
@@ -97,6 +117,8 @@ export function CanvasPage({ onRefresh }: CanvasPageProps) {
           </button>
         </div>
       </div>
+
+      <CanvasFeedCard onSynced={() => void handleFeedSynced()} />
 
       {notice && (
         <div className="course-notice" role="status">

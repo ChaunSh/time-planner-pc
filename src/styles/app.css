@@ -2711,6 +2711,89 @@
   opacity: 1;
 }
 
+/* Canvas feed */
+.canvas-feed-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px;
+  border: 1px solid color-mix(in srgb, var(--primary) 18%, var(--outline-variant));
+  border-radius: var(--radius-lg);
+  background:
+    linear-gradient(135deg, color-mix(in srgb, var(--primary-container) 34%, transparent), transparent 62%),
+    var(--surface-container-lowest);
+}
+
+.canvas-feed-card__head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.canvas-feed-card__head > div {
+  min-width: 0;
+  flex: 1;
+}
+
+.canvas-feed-card__head h3 {
+  font-size: 15px;
+  font-weight: 720;
+  letter-spacing: -0.02em;
+}
+
+.canvas-feed-card__head p {
+  margin-top: 3px;
+  max-width: 760px;
+  color: var(--on-surface-variant);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.canvas-feed-card__form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.canvas-feed-card__form .field {
+  min-width: min(440px, 100%);
+  flex: 1;
+}
+
+.canvas-feed-card__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 18px;
+  color: var(--on-surface-variant);
+  font-size: 11px;
+}
+
+.canvas-feed-card__meta select {
+  min-height: 30px;
+  padding: 2px 8px;
+  border: 1px solid var(--outline-variant);
+  border-radius: var(--radius-full);
+  background: var(--surface-container-high);
+  color: var(--on-surface);
+  font: inherit;
+}
+
+.canvas-feed-card__hint {
+  opacity: 0.75;
+}
+
+@media (max-width: 900px) {
+  .canvas-feed-card__head {
+    flex-wrap: wrap;
+  }
+
+  .canvas-feed-card__form .btn {
+    flex: 1;
+  }
+}
+
 /* Canvas deadlines */
 .dialog__icon--tertiary {
   background: var(--tertiary-container);

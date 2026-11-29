@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { listen } from "@tauri-apps/api/event";
 import { MobileNav, Sidebar } from "./components/Sidebar";
 import { TopBar } from "./components/TopBar";
 import { SemesterDialog } from "./components/SemesterDialog";
@@ -25,6 +26,18 @@ function App() {
       null
     );
   }, [dashboard]);
+
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    void listen("canvas-feed-synced", () => {
+      void refresh();
+    }).then((stop) => {
+      unlisten = stop;
+    });
+    return () => {
+      unlisten?.();
+    };
+  }, [refresh]);
 
   const handleCreateSemester = async (input: CreateSemesterInput) => {
     await createSemester(input);
