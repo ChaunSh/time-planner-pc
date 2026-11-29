@@ -1325,6 +1325,94 @@
   font-weight: 600;
 }
 
+/* Microsoft 365 mail service */
+.mail-service-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--surface-container-low);
+}
+
+.mail-service-row > div {
+  min-width: 0;
+  flex: 1;
+}
+
+.mail-service-row strong {
+  font-size: 12px;
+}
+
+.mail-service-row p {
+  margin-top: 2px;
+  color: var(--on-surface-variant);
+  font-size: 10px;
+}
+
+.mail-auth-box {
+  display: flex;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--secondary-container) 46%, transparent);
+}
+
+.mail-auth-box strong {
+  font-size: 12px;
+}
+
+.mail-auth-box p {
+  margin-top: 2px;
+  color: var(--on-surface-variant);
+  font-size: 10px;
+}
+
+.settings-subheading {
+  margin-top: 16px;
+  margin-bottom: 8px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.mail-config-grid,
+.mail-retention-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.mail-retention-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mail-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  align-self: end;
+  padding-bottom: 8px;
+  color: var(--on-surface-variant);
+  font-size: 11px;
+}
+
+.mail-toggle input {
+  accent-color: var(--primary);
+}
+
+@media (max-width: 700px) {
+  .mail-config-grid,
+  .mail-retention-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* LAN synchronization */
 .lan-device-row,
 .lan-pair-form {

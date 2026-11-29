@@ -5,6 +5,7 @@ mod services;
 
 use database::Database;
 use services::lan::LanRuntime;
+use services::mail::MailRuntime;
 use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -16,6 +17,7 @@ pub fn run() {
             })?;
             app.manage(database);
             app.manage(LanRuntime::default());
+            app.manage(MailRuntime::default());
 
             let builder =
                 WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
@@ -63,6 +65,10 @@ pub fn run() {
             commands::pair_lan_device,
             commands::sync_lan_peer,
             commands::remove_lan_peer,
+            commands::start_mail_service,
+            commands::stop_mail_service,
+            commands::mail_service_status,
+            commands::mail_service_call,
             commands::import_sis_courses,
             commands::list_events,
             commands::create_event,

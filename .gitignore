@@ -30,3 +30,7 @@ dist-ssr
 # Generated release artifacts (available in the working tree)
 release/
 
+# .NET sidecar build output
+windows-mail-service/bin/
+windows-mail-service/obj/
+

@@ -20,6 +20,7 @@ import type {
   LanPeer,
   LanServerInfo,
   LanSyncResult,
+  MailServiceStatus,
   PairLanInput,
   ScheduleException,
   Semester,
@@ -84,6 +85,11 @@ export const api = {
     invoke<LanSyncResult>("sync_lan_peer", { peerId }),
   removeLanPeer: (peerId: string) =>
     invoke<void>("remove_lan_peer", { peerId }),
+  startMailService: () => invoke<Record<string, unknown>>("start_mail_service"),
+  stopMailService: () => invoke<Record<string, unknown>>("stop_mail_service"),
+  mailServiceStatus: () => invoke<MailServiceStatus>("mail_service_status"),
+  mailServiceCall: <T>(method: string, params: Record<string, unknown> = {}) =>
+    invoke<T>("mail_service_call", { method, params }),
   importSisCourses: (semesterId: string, courses: SisCourse[]) =>
     invoke<ImportSummary>("import_sis_courses", {
       input: { semesterId, courses },

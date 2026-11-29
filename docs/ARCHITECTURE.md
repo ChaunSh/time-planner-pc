@@ -78,6 +78,9 @@ or isolated in native modules. Android must not contain email or AI execution co
 | `list_lan_peers` / `remove_lan_peer` | none / `peerId` | `LanPeer[]` / none | Paired devices |
 | `pair_lan_device` | `PairLanInput` | `LanPeer` | Fingerprint check + pairing code |
 | `sync_lan_peer` | `peerId` | `LanSyncResult` | Pinned-certificate bearer sync |
+| `start_mail_service` / `stop_mail_service` | none | service health / none | Windows .NET mail sidecar lifecycle |
+| `mail_service_status` | none | `{running, health?}` | Sidecar health/status |
+| `mail_service_call` | `method`, `params` | method result | Whitelisted Named Pipe IPC |
 | `parse_sis_text_command` | `text` | `SisParseResult` | Pure parser; never writes to SQLite |
 | `import_sis_courses` | `{ semesterId, courses }` | `ImportSummary` | Explicit user-confirmed import; duplicate codes skipped |
 | `list_events` | `semesterId?` | `CalendarEvent[]` | Calendar events for one semester or all |
@@ -106,6 +109,15 @@ Rules:
 - A Windows-only background task checks the configured refresh interval every minute and emits
   `canvas-feed-synced` / `canvas-feed-sync-failed` events containing only non-secret data.
 - New commands must be added to `generate_handler!` and the capability model reviewed.
+
+### Windows mail sidecar
+
+Microsoft 365 email is owned by `windows-mail-service`, a .NET 10 process started by Tauri. Tauri
+talks to it over a per-user Named Pipe (`PipeOptions.CurrentUserOnly`) with versioned JSON Lines.
+Email bodies, attachments and tokens are never passed through the webview. The current service build
+implements lifecycle, health, public client configuration, authentication status and retention
+settings; OAuth/MSAL and IMAP/Graph fetching are still to be implemented. See
+[MAIL_IPC.md](MAIL_IPC.md).
 
 ## 4. Database v8
 

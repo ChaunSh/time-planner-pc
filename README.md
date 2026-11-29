@@ -47,6 +47,9 @@ Cross-platform academic calendar and productivity application for **Windows** an
 - Windows LAN pairing over HTTPS: one-time codes, certificate fingerprint confirmation, hashed
   bearer tokens, certificate pinning, manual peer address, mDNS discovery and incremental cursor
   sync.
+- Windows-only .NET 10 mail sidecar foundation: per-user Named Pipe IPC, lifecycle, health, public
+  client configuration, authentication status and retention settings. OAuth/IMAP fetching is not
+  implemented yet and the UI says so.
 - SIS import preview and confirmation; imported courses/sessions are persisted to SQLite.
 - Canvas Calendar Feed (ICS) parsing with UTC/IANA time zones, all-day dates, UID dedupe and
   cancellation handling.
@@ -133,5 +136,6 @@ docs/                 Architecture, migration plan, toolchain and QA docs
 - [Academic dates and holidays](docs/ACADEMIC_DATES.md)
 - [Synchronization core](docs/SYNC_CORE.md)
 - [LAN pairing and synchronization](docs/LAN_SYNC.md)
+- [Windows mail service IPC](docs/MAIL_IPC.md)
 - [QA report](docs/QA_REPORT.md)
 - [Historical Flutter toolchain note](docs/TOOLCHAIN.md) — superseded

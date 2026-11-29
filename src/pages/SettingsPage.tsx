@@ -1,5 +1,6 @@
 import { Icon } from "../components/Icon";
 import { LanSettingsCard } from "../components/LanSettingsCard";
+import { MailSettingsCard } from "../components/MailSettingsCard";
 import { usePreferences } from "../i18n";
 import { useAppInfo } from "../hooks/useAppInfo";
 import type { ThemeMode } from "../types";
@@ -108,6 +109,7 @@ export function SettingsPage() {
         </section>
 
         <LanSettingsCard />
+        <MailSettingsCard />
 
         <section className="settings-card settings-card--wide settings-card--privacy">
           <span className="privacy-illustration">

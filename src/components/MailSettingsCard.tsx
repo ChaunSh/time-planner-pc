@@ -1,0 +1,254 @@
+import { useEffect, useState } from "react";
+import { Icon } from "./Icon";
+import { useAppInfo } from "../hooks/useAppInfo";
+import { usePreferences } from "../i18n";
+import { api, errorMessage } from "../services/tauri";
+import type { MailAuthStatus, MailConfig, MailRetention, MailServiceStatus } from "../types";
+
+const emptyConfig: MailConfig = {
+  clientId: "",
+  tenant: "common",
+  redirectUri: "http://localhost:53682/",
+  emailRetentionDays: 30,
+  rawAiRetentionDays: 30,
+  automaticCleanup: true,
+};
+
+export function MailSettingsCard() {
+  const { info } = useAppInfo();
+  const { t } = usePreferences();
+  const [status, setStatus] = useState<MailServiceStatus>({ running: false });
+  const [config, setConfig] = useState<MailConfig>(emptyConfig);
+  const [auth, setAuth] = useState<MailAuthStatus | null>(null);
+  const [retention, setRetention] = useState<MailRetention | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const load = async () => {
+    try {
+      const nextStatus = await api.mailServiceStatus();
+      setStatus(nextStatus);
+      if (!nextStatus.running) return;
+      const nextConfig = await api.mailServiceCall<MailConfig>("get_config");
+      const nextAuth = await api.mailServiceCall<MailAuthStatus>("auth_status");
+      const nextRetention = await api.mailServiceCall<MailRetention>("get_retention");
+      setConfig(nextConfig);
+      setAuth(nextAuth);
+      setRetention(nextRetention);
+    } catch (cause) {
+      setError(errorMessage(cause));
+    }
+  };
+
+  useEffect(() => {
+    if (info?.platform !== "windows") return;
+    void load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [info?.platform]);
+
+  if (info?.platform !== "windows") return null;
+
+  const run = async (action: () => Promise<void>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await action();
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const start = () =>
+    run(async () => {
+      await api.startMailService();
+      await load();
+      setNotice(t("settings.mailStarted"));
+    });
+
+  const stop = () =>
+    run(async () => {
+      await api.stopMailService();
+      setStatus({ running: false });
+      setAuth(null);
+      setNotice(t("settings.mailStopped"));
+    });
+
+  const saveConfig = () =>
+    run(async () => {
+      const saved = await api.mailServiceCall<MailConfig>("set_config", {
+        clientId: config.clientId,
+        tenant: config.tenant,
+        redirectUri: config.redirectUri,
+      });
+      setConfig(saved);
+      setAuth(await api.mailServiceCall<MailAuthStatus>("auth_status"));
+      setNotice(t("settings.mailConfigSaved"));
+    });
+
+  const saveRetention = () =>
+    run(async () => {
+      const saved = await api.mailServiceCall<MailRetention>("set_retention", {
+        emailRetentionDays: retention?.emailRetentionDays ?? 30,
+        rawAiRetentionDays: retention?.rawAiRetentionDays ?? 30,
+        automaticCleanup: retention?.automaticCleanup ?? true,
+      });
+      setRetention(saved);
+      setNotice(t("settings.mailRetentionSaved"));
+    });
+
+  const cleanup = () =>
+    run(async () => {
+      await api.mailServiceCall("cleanup");
+      setNotice(t("settings.mailCleanupDone"));
+    });
+
+  return (
+    <section className="settings-card settings-card--wide">
+      <div className="settings-card__head">
+        <span className="settings-card__icon settings-card__icon--secondary">
+          <Icon name="mail" size={20} />
+        </span>
+        <div>
+          <h2>{t("settings.mailTitle")}</h2>
+          <p>{t("settings.mailBody")}</p>
+        </div>
+        <span className={`status-badge${status.running ? " status-badge--primary" : ""}`}>
+          {status.running ? t("settings.mailRunning") : t("settings.mailNotRunning")}
+        </span>
+      </div>
+
+      <div className="mail-service-row">
+        <div>
+          <strong>{t("settings.mailServiceVersion")}</strong>
+          <p>
+            {status.health
+              ? `${status.health.serviceVersion} · protocol ${status.health.protocolVersion}`
+              : t("settings.mailServiceStopped")}
+          </p>
+        </div>
+        <button className="btn btn--tonal btn--compact" type="button" onClick={() => void start()} disabled={busy || status.running}>
+          {t("settings.mailStart")}
+        </button>
+        <button className="btn btn--text btn--compact" type="button" onClick={() => void stop()} disabled={busy || !status.running}>
+          {t("settings.mailStop")}
+        </button>
+      </div>
+
+      {status.running && (
+        <>
+          <div className="mail-auth-box">
+            <Icon name="shield" size={16} />
+            <div>
+              <strong>
+                {auth?.authenticated ? t("settings.mailSignedIn") : t("settings.mailSignedOut")}
+              </strong>
+              <p>{auth?.message ?? t("settings.mailAuthUnknown")}</p>
+              {auth?.account && <p>{auth.account}</p>}
+            </div>
+          </div>
+
+          <h3 className="settings-subheading">{t("settings.mailAccount")}</h3>
+          <div className="mail-config-grid">
+            <label className="field">
+              <span>{t("settings.mailClientId")}</span>
+              <input
+                value={config.clientId}
+                onChange={(event) => setConfig({ ...config, clientId: event.target.value })}
+                spellCheck={false}
+              />
+            </label>
+            <label className="field">
+              <span>{t("settings.mailTenant")}</span>
+              <input
+                value={config.tenant}
+                onChange={(event) => setConfig({ ...config, tenant: event.target.value })}
+                spellCheck={false}
+              />
+            </label>
+            <label className="field">
+              <span>{t("settings.mailRedirect")}</span>
+              <input
+                value={config.redirectUri}
+                onChange={(event) => setConfig({ ...config, redirectUri: event.target.value })}
+                spellCheck={false}
+              />
+            </label>
+          </div>
+          <button
+            className="btn btn--tonal btn--compact"
+            type="button"
+            onClick={() => void saveConfig()}
+            disabled={busy || !config.clientId.trim() || !config.tenant.trim()}
+          >
+            {t("settings.mailSaveConfig")}
+          </button>
+
+          <h3 className="settings-subheading">{t("settings.mailRetention")}</h3>
+          <div className="mail-retention-grid">
+            <label className="field">
+              <span>{t("settings.mailEmailDays")}</span>
+              <input
+                type="number"
+                min={1}
+                max={3650}
+                value={retention?.emailRetentionDays ?? 30}
+                onChange={(event) =>
+                  setRetention({
+                    ...(retention ?? { emailRetentionDays: 30, rawAiRetentionDays: 30, automaticCleanup: true }),
+                    emailRetentionDays: Number(event.target.value),
+                  })
+                }
+              />
+            </label>
+            <label className="field">
+              <span>{t("settings.mailAiDays")}</span>
+              <input
+                type="number"
+                min={1}
+                max={3650}
+                value={retention?.rawAiRetentionDays ?? 30}
+                onChange={(event) =>
+                  setRetention({
+                    ...(retention ?? { emailRetentionDays: 30, rawAiRetentionDays: 30, automaticCleanup: true }),
+                    rawAiRetentionDays: Number(event.target.value),
+                  })
+                }
+              />
+            </label>
+            <label className="mail-toggle">
+              <input
+                type="checkbox"
+                checked={retention?.automaticCleanup ?? true}
+                onChange={(event) =>
+                  setRetention({
+                    ...(retention ?? { emailRetentionDays: 30, rawAiRetentionDays: 30, automaticCleanup: true }),
+                    automaticCleanup: event.target.checked,
+                  })
+                }
+              />
+              <span>{t("settings.mailAutoCleanup")}</span>
+            </label>
+          </div>
+          <div className="mail-retention-actions">
+            <button className="btn btn--tonal btn--compact" type="button" onClick={() => void saveRetention()} disabled={busy}>
+              {t("settings.mailSaveRetention")}
+            </button>
+            <button className="btn btn--text btn--compact" type="button" onClick={() => void cleanup()} disabled={busy}>
+              {t("settings.mailCleanup")}
+            </button>
+          </div>
+        </>
+      )}
+
+      {notice && <p className="form-success">{notice}</p>}
+      {error && (
+        <p className="form-error" role="alert">
+          {error}
+        </p>
+      )}
+    </section>
+  );
+}

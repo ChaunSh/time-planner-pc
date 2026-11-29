@@ -150,6 +150,40 @@ export interface LanSyncResult {
   };
 }
 
+export interface MailServiceStatus {
+  running: boolean;
+  health?: {
+    status: string;
+    protocolVersion: number;
+    serviceVersion: string;
+    pipeName: string;
+  };
+  error?: string;
+}
+
+export interface MailConfig {
+  clientId: string;
+  tenant: string;
+  redirectUri: string;
+  emailRetentionDays: number;
+  rawAiRetentionDays: number;
+  automaticCleanup: boolean;
+}
+
+export interface MailAuthStatus {
+  configured: boolean;
+  authenticated: boolean;
+  account?: string | null;
+  message: string;
+}
+
+export interface MailRetention {
+  emailRetentionDays: number;
+  rawAiRetentionDays: number;
+  automaticCleanup: boolean;
+  lastCleanupAt?: string | null;
+}
+
 export interface EntityCounts {
   semesters: number;
   courses: number;

@@ -1,4 +1,6 @@
 use serde::Deserialize;
+use serde_json::Value;
+use tauri::Manager;
 use tauri::{AppHandle, State};
 
 use crate::database::Database;
@@ -13,6 +15,7 @@ use crate::models::{
 use crate::services::canvas::{parse_canvas_ics, CanvasParseResult};
 use crate::services::canvas_feed;
 use crate::services::lan::LanRuntime;
+use crate::services::mail::MailRuntime;
 use crate::services::secure_store;
 use crate::services::sis::{parse_sis_text, SisCourse, SisParseResult};
 
@@ -260,6 +263,46 @@ pub fn remove_lan_peer(
 ) -> Result<(), String> {
     secure_store::delete_named_secret(&format!("peer-token-{peer_id}"))?;
     db.delete_lan_peer(&peer_id)
+}
+
+#[tauri::command]
+pub async fn start_mail_service(app: AppHandle) -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let runtime = app.state::<MailRuntime>();
+        crate::services::mail::start(&runtime)
+    })
+    .await
+    .map_err(|error| format!("Mail service task failed: {error}"))?
+}
+
+#[tauri::command]
+pub async fn stop_mail_service(app: AppHandle) -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let runtime = app.state::<MailRuntime>();
+        crate::services::mail::stop(&runtime)
+    })
+    .await
+    .map_err(|error| format!("Mail service task failed: {error}"))?
+}
+
+#[tauri::command]
+pub fn mail_service_status(app: AppHandle) -> Value {
+    let runtime = app.state::<MailRuntime>();
+    crate::services::mail::status(&runtime)
+}
+
+#[tauri::command]
+pub async fn mail_service_call(
+    app: AppHandle,
+    method: String,
+    params: Option<Value>,
+) -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let runtime = app.state::<MailRuntime>();
+        crate::services::mail::call(&runtime, &method, params.unwrap_or_else(|| Value::Object(Default::default())))
+    })
+    .await
+    .map_err(|error| format!("Mail service task failed: {error}"))?
 }
 
 #[tauri::command]

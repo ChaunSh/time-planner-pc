@@ -18,6 +18,7 @@ export type IconName =
   | "sparkles"
   | "shield"
   | "database"
+  | "mail"
   | "arrow-right"
   | "edit"
   | "archive"
@@ -104,6 +105,12 @@ const paths: Record<IconName, ReactNode> = {
       <ellipse cx="12" cy="5.5" rx="7.5" ry="3" />
       <path d="M4.5 5.5v6c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3v-6" />
       <path d="M4.5 11.5v6c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3v-6" />
+    </>
+  ),
+  mail: (
+    <>
+      <rect x="3" y="5" width="18" height="14" rx="3" />
+      <path d="m4 7 8 6 8-6" />
     </>
   ),
   "arrow-right": <path d="M5 12h14M13 6l6 6-6 6" />,

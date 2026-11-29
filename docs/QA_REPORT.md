@@ -18,9 +18,10 @@ Details: [MIGRATION_TO_TAURI.md](MIGRATION_TO_TAURI.md).
 | Check | Command | Result |
 |---|---|---|
 | TypeScript type check | `npm run build` (`tsc`) | Pass |
-| Vite production bundle | `npm run build` | Pass, 52 modules |
+| Vite production bundle | `npm run build` | Pass, 53 modules |
 | Rust compile | `cargo check` | Pass |
 | Rust tests | `cargo test` | 28 passed, 0 failed |
+| Windows mail service | `dotnet build -c Release` | Pass, 0 warnings |
 | Android debug build | `tauri android build -d --apk --target aarch64` | Pass |
 | Android release build | `tauri android build --apk --target aarch64` | Pass |
 | Android signature verification | `apksigner verify --verbose` | v2 and v3 verified |
@@ -139,6 +140,12 @@ Verification after the fix:
   pairing code, peer list and sync controls.
 - Incremental sync was verified through the running Tauri app: after a full bundle, updating one
   semester produced a delta containing only that semester; the unchanged event was not resent.
+- The Windows mail sidecar was verified over its Named Pipe: health, config, auth status, retention
+  read and shutdown all returned valid JSON. The Tauri bridge started/stopped the service, reported
+  its real dynamic pipe name, and the Settings card displayed service version, protocol, auth status
+  and retention controls. The UI explicitly reports that OAuth/IMAP is not implemented.
+- Mail service configuration and retention were exercised without any mailbox data; no email, token
+  or attachment was created or stored.
 - mDNS discovery was verified with a temporary advertised `_courseplanner._tcp.local.` service; the
   Tauri discovery command and Settings UI returned ID, name, address, port and fingerprint, and the
   “Use” action filled the pairing form.
