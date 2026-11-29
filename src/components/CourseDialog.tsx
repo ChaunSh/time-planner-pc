@@ -25,7 +25,14 @@ function newSession(): SessionDraft {
     classroom: "",
     firstDate: "",
     lastDate: "",
+    teachingWeeks: "all",
   };
+}
+
+function weekMode(value: string | null | undefined): "all" | "odd" | "even" | "custom" {
+  if (!value) return "all";
+  if (value === "all" || value === "odd" || value === "even") return value;
+  return "custom";
 }
 
 export function CourseDialog({ open, semesterId, course, onClose, onSaved }: CourseDialogProps) {
@@ -67,6 +74,7 @@ export function CourseDialog({ open, semesterId, course, onClose, onSaved }: Cou
               classroom: session.classroom ?? "",
               firstDate: session.firstDate ?? "",
               lastDate: session.lastDate ?? "",
+              teachingWeeks: session.teachingWeeks ?? "all",
             })),
       );
     } else {
@@ -289,6 +297,38 @@ export function CourseDialog({ open, semesterId, course, onClose, onSaved }: Cou
                     onChange={(event) => updateSession(session.key, { lastDate: event.target.value })}
                   />
                 </label>
+                <label className="field field--narrow">
+                  <span>{t("courses.teachingWeeks")}</span>
+                  <select
+                    value={weekMode(session.teachingWeeks)}
+                    onChange={(event) => {
+                      const mode = event.target.value as "all" | "odd" | "even" | "custom";
+                      updateSession(session.key, {
+                        teachingWeeks:
+                          mode === "custom"
+                            ? weekMode(session.teachingWeeks) === "custom"
+                              ? session.teachingWeeks
+                              : "1"
+                            : mode,
+                      });
+                    }}
+                  >
+                    <option value="all">{t("courses.weeksAll")}</option>
+                    <option value="odd">{t("courses.weeksOdd")}</option>
+                    <option value="even">{t("courses.weeksEven")}</option>
+                    <option value="custom">{t("courses.weeksCustom")}</option>
+                  </select>
+                </label>
+                {weekMode(session.teachingWeeks) === "custom" && (
+                  <label className="field field--narrow">
+                    <span>{t("courses.weeksRange")}</span>
+                    <input
+                      value={session.teachingWeeks ?? ""}
+                      onChange={(event) => updateSession(session.key, { teachingWeeks: event.target.value })}
+                      placeholder={t("courses.weeksPlaceholder")}
+                    />
+                  </label>
+                )}
                 <button
                   type="button"
                   className="icon-button icon-button--small"

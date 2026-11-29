@@ -119,6 +119,7 @@ pub struct ClassSession {
     pub classroom: Option<String>,
     pub first_date: Option<String>,
     pub last_date: Option<String>,
+    pub teaching_weeks: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -147,6 +148,7 @@ pub struct CourseSessionInput {
     pub classroom: Option<String>,
     pub first_date: Option<String>,
     pub last_date: Option<String>,
+    pub teaching_weeks: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]

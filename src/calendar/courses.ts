@@ -24,6 +24,32 @@ function isoDate(date: Date): string {
   return `${year}-${month}-${day}`;
 }
 
+function weekNumber(semesterStart: Date, date: Date): number {
+  const start = Date.UTC(
+    semesterStart.getFullYear(),
+    semesterStart.getMonth(),
+    semesterStart.getDate(),
+  );
+  const current = Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
+  return Math.floor((current - start) / 86_400_000 / 7) + 1;
+}
+
+function matchesTeachingWeeks(pattern: string | null | undefined, week: number): boolean {
+  const value = (pattern ?? "all").trim().toLowerCase();
+  if (!value || value === "all") return true;
+  if (value === "odd") return week % 2 === 1;
+  if (value === "even") return week % 2 === 0;
+  for (const part of value.split(",")) {
+    const [startText, endText] = part.trim().split("-");
+    const start = Number(startText);
+    const end = endText === undefined ? start : Number(endText);
+    if (Number.isInteger(start) && Number.isInteger(end) && start <= week && week <= end) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /**
  * Expands recurring class sessions into concrete calendar entries. The
  * calendar remains the single view model for courses, personal events and
@@ -48,7 +74,10 @@ export function courseSessionsToCalendarEvents(
       let guard = 0;
       while (cursor <= last && guard < MAX_OCCURRENCES) {
         const isoWeekday = cursor.getDay() === 0 ? 7 : cursor.getDay();
-        if (isoWeekday === session.weekday) {
+        if (
+          isoWeekday === session.weekday &&
+          matchesTeachingWeeks(session.teachingWeeks, weekNumber(semesterStart, cursor))
+        ) {
           const start = setTime(cursor, session.startTime);
           const end = setTime(cursor, session.endTime);
           if (start && end && end > start) {

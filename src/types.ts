@@ -89,6 +89,7 @@ export interface ClassSession {
   classroom?: string | null;
   firstDate?: string | null;
   lastDate?: string | null;
+  teachingWeeks: string;
 }
 
 export interface Course {
@@ -113,6 +114,7 @@ export interface CourseSessionInput {
   classroom?: string | null;
   firstDate?: string | null;
   lastDate?: string | null;
+  teachingWeeks?: string | null;
 }
 
 export interface CourseWriteInput {

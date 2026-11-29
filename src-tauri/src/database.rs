@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 use std::fs;
 use std::sync::Mutex;
 
@@ -105,6 +105,10 @@ ALTER TABLE canvas_deadlines ADD COLUMN all_day INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE canvas_deadlines ADD COLUMN is_cancelled INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE canvas_deadlines ADD COLUMN timezone TEXT;
 CREATE INDEX idx_canvas_deadlines_cancelled ON canvas_deadlines(is_cancelled);
+"#, r#"
+UPDATE class_sessions
+SET teaching_weeks = 'all'
+WHERE teaching_weeks IS NULL OR TRIM(teaching_weeks) = '' OR TRIM(teaching_weeks) = '[]';
 "#];
 
 pub struct Database {
@@ -506,7 +510,7 @@ impl Database {
                                 section.start_date.as_deref(),
                                 section.end_date.as_deref(),
                                 Option::<String>::None,
-                                "[]",
+                                "all",
                                 &now,
                                 &now
                             ],
@@ -728,6 +732,12 @@ impl Database {
         let transaction = conn
             .transaction()
             .map_err(|error| format!("Cannot start semester deletion: {error}"))?;
+        transaction
+            .execute(
+                "DELETE FROM calendar_events WHERE semester_id = ?1",
+                params![semester_id],
+            )
+            .map_err(|error| format!("Cannot delete semester events: {error}"))?;
         let deleted = transaction
             .execute("DELETE FROM semesters WHERE id = ?1", params![semester_id])
             .map_err(|error| format!("Cannot delete semester: {error}"))?;
@@ -1189,6 +1199,75 @@ fn current_schema_version(conn: &Connection) -> Result<i64, String> {
     .map_err(|error| format!("Cannot read schema version: {error}"))
 }
 
+fn validate_teaching_weeks(value: Option<&str>) -> Result<String, String> {
+    let raw = value.unwrap_or("all").trim().to_ascii_lowercase();
+    if raw.is_empty() || raw == "all" {
+        return Ok("all".to_string());
+    }
+    if raw == "odd" || raw == "even" {
+        return Ok(raw);
+    }
+
+    let mut weeks = BTreeSet::new();
+    for part in raw.split(',') {
+        let part = part.trim();
+        if part.is_empty() {
+            return Err("Teaching weeks contain an empty range".to_string());
+        }
+        if let Some((start, end)) = part.split_once('-') {
+            let start: u8 = start
+                .trim()
+                .parse()
+                .map_err(|_| "Teaching weeks must be numbers between 1 and 60".to_string())?;
+            let end: u8 = end
+                .trim()
+                .parse()
+                .map_err(|_| "Teaching weeks must be numbers between 1 and 60".to_string())?;
+            if start == 0 || end == 0 || start > end || end > 60 {
+                return Err("Teaching weeks must be between 1 and 60".to_string());
+            }
+            weeks.extend(start..=end);
+        } else {
+            let week: u8 = part
+                .parse()
+                .map_err(|_| "Teaching weeks must be numbers between 1 and 60".to_string())?;
+            if week == 0 || week > 60 {
+                return Err("Teaching weeks must be between 1 and 60".to_string());
+            }
+            weeks.insert(week);
+        }
+    }
+    if weeks.is_empty() {
+        return Err("At least one teaching week is required".to_string());
+    }
+
+    let mut ranges: Vec<String> = Vec::new();
+    let mut iter = weeks.into_iter();
+    let Some(mut first) = iter.next() else {
+        return Err("At least one teaching week is required".to_string());
+    };
+    let mut last = first;
+    for week in iter {
+        if week == last + 1 {
+            last = week;
+        } else {
+            ranges.push(if first == last {
+                first.to_string()
+            } else {
+                format!("{first}-{last}")
+            });
+            first = week;
+            last = week;
+        }
+    }
+    ranges.push(if first == last {
+        first.to_string()
+    } else {
+        format!("{first}-{last}")
+    });
+    Ok(ranges.join(","))
+}
+
 fn validate_course_write(mut input: CourseWriteInput) -> Result<CourseWriteInput, String> {
     let normalize = |value: Option<String>| -> Option<String> {
         value.and_then(|value| {
@@ -1268,6 +1347,8 @@ fn validate_course_write(mut input: CourseWriteInput) -> Result<CourseWriteInput
                 return Err("Class last date cannot be earlier than its first date".to_string());
             }
         }
+        let raw_weeks = session.teaching_weeks.take();
+        session.teaching_weeks = Some(validate_teaching_weeks(raw_weeks.as_deref())?);
     }
 
     Ok(input)
@@ -1349,7 +1430,7 @@ fn insert_course_sessions(
                 "INSERT INTO class_sessions
                     (id, course_id, weekday, start_time, end_time, classroom,
                      first_date, last_date, recurrence_rule, teaching_weeks, created_at, updated_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, NULL, '[]', ?9, ?10)",
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, NULL, ?9, ?10, ?11)",
                 params![
                     &id,
                     course_id,
@@ -1359,6 +1440,7 @@ fn insert_course_sessions(
                     session.classroom.as_deref(),
                     session.first_date.as_deref(),
                     session.last_date.as_deref(),
+                    session.teaching_weeks.as_deref().unwrap_or("all"),
                     now,
                     now
                 ],
@@ -1373,6 +1455,10 @@ fn insert_course_sessions(
             classroom: session.classroom.clone(),
             first_date: session.first_date.clone(),
             last_date: session.last_date.clone(),
+            teaching_weeks: session
+                .teaching_weeks
+                .clone()
+                .unwrap_or_else(|| "all".to_string()),
         });
     }
     Ok(created)
@@ -1412,7 +1498,8 @@ fn read_courses(conn: &Connection, semester_id: &str) -> Result<Vec<Course>, Str
 
     let mut session_statement = conn
         .prepare(
-            "SELECT id, course_id, weekday, start_time, end_time, classroom, first_date, last_date
+            "SELECT id, course_id, weekday, start_time, end_time, classroom, first_date, last_date,
+                    teaching_weeks
              FROM class_sessions
              WHERE course_id = ?1
              ORDER BY weekday ASC, start_time ASC",
@@ -1431,6 +1518,7 @@ fn read_courses(conn: &Connection, semester_id: &str) -> Result<Vec<Course>, Str
                     classroom: row.get(5)?,
                     first_date: row.get(6)?,
                     last_date: row.get(7)?,
+                    teaching_weeks: row.get(8)?,
                 })
             })
             .map_err(|error| format!("Cannot read class sessions: {error}"))?
@@ -1584,7 +1672,7 @@ mod tests {
         migrate(&mut conn).expect("second migration");
 
         let version = current_schema_version(&conn).expect("read schema version");
-        assert_eq!(version, 2);
+        assert_eq!(version, 3);
 
         for table in [
             "semesters",
@@ -1624,7 +1712,7 @@ mod tests {
         assert!(!semesters[0].is_archived);
 
         let dashboard = database.dashboard().expect("read dashboard");
-        assert_eq!(dashboard.schema_version, 2);
+        assert_eq!(dashboard.schema_version, 3);
         assert_eq!(dashboard.counts.semesters, 1);
         assert_eq!(dashboard.counts.courses, 0);
         assert_eq!(dashboard.semesters.len(), 1);
@@ -1693,8 +1781,21 @@ mod tests {
             .set_active_semester(Some(second.id.clone()))
             .expect("switch active semester");
         database
+            .create_event(CreateEventInput {
+                semester_id: Some(second.id.clone()),
+                title: "Semester event".to_string(),
+                description: None,
+                location: None,
+                start_at: "2027-02-01T09:00:00+08:00".to_string(),
+                end_at: "2027-02-01T10:00:00+08:00".to_string(),
+                all_day: false,
+                event_type: "personal".to_string(),
+            })
+            .expect("create semester event");
+        database
             .delete_semester(&second.id)
             .expect("delete second semester");
+        assert!(database.list_events(None).expect("list events").is_empty());
         assert_eq!(database.list_semesters().expect("list").len(), 1);
         assert_eq!(database.dashboard().expect("dashboard").active_semester_id, None);
     }
@@ -1732,6 +1833,7 @@ mod tests {
                             classroom: Some("Room 101".to_string()),
                             first_date: Some("2026-09-01".to_string()),
                             last_date: Some("2026-12-01".to_string()),
+                            teaching_weeks: Some("odd".to_string()),
                         },
                         CourseSessionInput {
                             weekday: 4,
@@ -1740,6 +1842,7 @@ mod tests {
                             classroom: None,
                             first_date: None,
                             last_date: None,
+                            teaching_weeks: None,
                         },
                     ],
                 },
@@ -1747,6 +1850,8 @@ mod tests {
             .expect("create course");
         assert_eq!(course.sessions.len(), 2);
         assert_eq!(course.code.as_deref(), Some("COMP 102"));
+        assert_eq!(course.sessions[0].teaching_weeks, "odd");
+        assert_eq!(course.sessions[1].teaching_weeks, "all");
 
         let listed = database.list_courses(&semester.id).expect("list courses");
         assert_eq!(listed.len(), 1);
@@ -1772,6 +1877,7 @@ mod tests {
                         classroom: Some("Room 202".to_string()),
                         first_date: None,
                         last_date: None,
+                        teaching_weeks: Some("1-5,7".to_string()),
                     }],
                 },
             })
@@ -1822,6 +1928,7 @@ mod tests {
                     classroom: None,
                     first_date: None,
                     last_date: None,
+                    teaching_weeks: None,
                 }],
                 ..base.clone()
             },
@@ -1838,11 +1945,27 @@ mod tests {
                     classroom: None,
                     first_date: None,
                     last_date: None,
+                    teaching_weeks: None,
                 }],
                 ..base
             },
         });
         assert!(bad_time.is_err());
+    }
+
+    #[test]
+    fn teaching_week_patterns_are_normalized_and_validated() {
+        assert_eq!(validate_teaching_weeks(None).unwrap(), "all");
+        assert_eq!(validate_teaching_weeks(Some("ODD")).unwrap(), "odd");
+        assert_eq!(validate_teaching_weeks(Some("even")).unwrap(), "even");
+        assert_eq!(
+            validate_teaching_weeks(Some("1, 2, 3, 5-7, 9")).unwrap(),
+            "1-3,5-7,9"
+        );
+        assert!(validate_teaching_weeks(Some("0")).is_err());
+        assert!(validate_teaching_weeks(Some("61")).is_err());
+        assert!(validate_teaching_weeks(Some("5-2")).is_err());
+        assert!(validate_teaching_weeks(Some("1,,2")).is_err());
     }
 
     #[test]

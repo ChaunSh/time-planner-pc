@@ -77,7 +77,7 @@ No migration is required because no prior Course Planner database exists. The ne
 %APPDATA%\com.courseplanner.desktop\course_planner.sqlite3
 ```
 
-That path is resolved by Tauri, not hardcoded in the frontend. The SQLite schema is versioned with `schema_migrations`; v2 currently contains:
+That path is resolved by Tauri, not hardcoded in the frontend. The SQLite schema is versioned with `schema_migrations`; v3 currently contains:
 
 - `semesters`
 - `courses`
@@ -85,6 +85,10 @@ That path is resolved by Tauri, not hardcoded in the frontend. The SQLite schema
 - `calendar_events`
 - `canvas_deadlines`
 - `app_settings`
+
+Migration v3 normalizes legacy empty teaching-week markers to `all`. Manual sessions can select
+every/odd/even/custom teaching weeks; the calendar projection applies the pattern using the semester
+start date as week 1.
 
 Windows-private email/AI tables will be added in a separate Windows-only database or a separately guarded migration set. They must never be exposed through Android synchronization or unrestricted frontend IPC.
 
@@ -116,7 +120,7 @@ If a legacy Course Planner database is discovered later, the migration procedure
 
 - Windows release executable and NSIS installer generated successfully.
 - Android aarch64 debug APK and signed release APK generated; APK v2/v3 signature verified.
-- Rust tests: 20 passed (schema migrations, semester lifecycle, semester/course/event/Canvas persistence, SIS/ICS parsers, feed URL validation, Windows Credential Manager).
+- Rust tests: 23 passed (schema migrations, semester lifecycle, course/session CRUD, teaching-week patterns, event CRUD, Canvas persistence, SIS/ICS parsers, feed URL validation, Windows Credential Manager).
 - Windows interactive runtime verified: React UI renders and SQLite is created. An earlier
   `0x8000FFFF`/`Access denied` startup failure was caused by the workspace/exe being labelled
   **Low integrity** by sandbox ACL provisioning; restoring Medium integrity fixed it. See
@@ -131,7 +135,7 @@ If a legacy Course Planner database is discovered later, the migration procedure
 | 3 | Create Tauri 2 + React + TypeScript + Rust foundation | Done |
 | 4 | Verify Windows development/production build | Build + installer + interactive runtime verified |
 | 5 | Verify Android development/release APK build | Debug + signed release APK pass; device runtime pending |
-| 6 | Reimplement semester/course/session management | Semester lifecycle complete; manual course CRUD with multiple sessions complete; schedule exceptions pending |
+| 6 | Reimplement semester/course/session management | Semester lifecycle complete; manual course CRUD with multiple sessions and teaching-week patterns complete; schedule exceptions pending |
 | 7 | Port SIS parser to Rust with fixtures and tests | Parser + preview/import done; all fixtures passing |
 | 8 | Calendar day/week/month/agenda views | Four views + event create/edit/details/delete implemented; course sessions and Canvas deadlines projected into all views |
 | 9 | Canvas ICS import and deadline state | ICS parser, UID upsert, cancellation and submission preservation implemented; deadlines projected into all calendar views; Windows feed URL secure storage and automatic refresh implemented |

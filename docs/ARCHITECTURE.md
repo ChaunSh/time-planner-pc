@@ -91,7 +91,7 @@ Rules:
   `canvas-feed-synced` / `canvas-feed-sync-failed` events containing only non-secret data.
 - New commands must be added to `generate_handler!` and the capability model reviewed.
 
-## 4. Database v2
+## 4. Database v3
 
 Database path: Tauri `app_data_dir()/course_planner.sqlite3`.
 
@@ -100,10 +100,17 @@ Database path: Tauri `app_data_dir()/course_planner.sqlite3`.
 | `schema_migrations` | Applied migration versions |
 | `semesters` | Semester metadata and archive flag |
 | `courses` | Course metadata owned by a semester |
-| `class_sessions` | Recurring class sessions |
+| `class_sessions` | Recurring class sessions, including `teaching_weeks` patterns |
 | `calendar_events` | Personal/confirmed events and completion state |
 | `canvas_deadlines` | Canvas feed deadlines and manual submission state |
 | `app_settings` | Key/value preferences, active semester |
+
+`class_sessions.teaching_weeks` stores one of `all`, `odd`, `even`, or a canonical range list such as
+`1-3,5-7,9`. The calendar projection computes the semester week number from the semester start date
+and filters occurrences before rendering. Migration v3 normalizes legacy `[]` values to `all`.
+
+Deleting a semester is explicit and confirmed. It removes the semester, its courses/sessions and its
+calendar events in one transaction, while Canvas deadlines remain global and unaffected.
 
 The migration runner applies ordered SQL migrations transactionally and records each version.
 Future migrations append to the array; existing migrations are immutable.
