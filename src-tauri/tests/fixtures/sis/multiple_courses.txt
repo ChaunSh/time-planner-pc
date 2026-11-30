@@ -1,0 +1,32 @@
+COMP 1022P - Introduction to Computing with Java
+2026 Fall
+Enrolled
+3
+Graded
+1234
+L1
+Lecture
+MoWeFr 09:00 - 09:50
+Lift 25, Room 1024
+Prof. Alice Chan, Dr. Bob Lee
+01/09/2026 - 30/11/2026
+1235
+L2
+Lecture
+TuTh 13:30 - 14:50
+Room 202
+Prof. Carol Wong
+01/09/2026 - 30/11/2026
+
+MATH 1010 - Calculus I
+2026 Fall
+Enrolled
+4
+Graded
+5678
+T1
+Tutorial
+Tu 15:00 - 16:20
+Room 301
+Dr. Daniel Lee
+05/09/2026 - 12/12/2026

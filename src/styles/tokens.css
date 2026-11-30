@@ -1,0 +1,138 @@
+:root {
+  color-scheme: light;
+
+  --font-sans: "Segoe UI Variable Display", "Segoe UI", "Noto Sans SC", "PingFang SC",
+    "Microsoft YaHei", sans-serif;
+  --font-mono: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+
+  --primary: #4f46e5;
+  --on-primary: #ffffff;
+  --primary-container: #e0e7ff;
+  --on-primary-container: #1e1b4b;
+  --secondary: #0f766e;
+  --on-secondary: #ffffff;
+  --secondary-container: #ccfbf1;
+  --on-secondary-container: #134e4a;
+  --tertiary: #b45309;
+  --on-tertiary: #ffffff;
+  --tertiary-container: #ffedd5;
+  --on-tertiary-container: #7c2d12;
+  --error: #ba1a1a;
+  --on-error: #ffffff;
+  --error-container: #ffdad6;
+  --on-error-container: #410002;
+
+  --surface: #fbf8ff;
+  --surface-dim: #dbd8e3;
+  --surface-bright: #fbf8ff;
+  --surface-container-lowest: #ffffff;
+  --surface-container-low: #f5f2fb;
+  --surface-container: #efecf5;
+  --surface-container-high: #e9e5ef;
+  --surface-container-highest: #e3dfe9;
+  --on-surface: #1b1b21;
+  --on-surface-variant: #46464f;
+  --outline: #777680;
+  --outline-variant: #c7c5d0;
+  --inverse-surface: #303038;
+  --inverse-on-surface: #f3eff7;
+
+  --shadow-soft: 0 1px 2px rgb(27 27 33 / 4%), 0 10px 30px rgb(27 27 33 / 6%);
+  --shadow-lifted: 0 2px 4px rgb(27 27 33 / 6%), 0 18px 50px rgb(27 27 33 / 12%);
+  --glow: 0 0 0 1px rgb(79 70 229 / 8%), 0 18px 60px rgb(79 70 229 / 16%);
+
+  /* M3 Expressive shape scale. The existing brand radii stay as aliases so
+     older components keep their look while new layouts use the M3E names. */
+  --shape-xs: 4px;
+  --shape-sm: 8px;
+  --shape-md: 12px;
+  --shape-lg: 16px;
+  --shape-lg-increased: 20px;
+  --shape-xl: 28px;
+  --shape-xl-increased: 32px;
+  --shape-xxl: 48px;
+  --shape-full: 999px;
+
+  --radius-xs: 8px;
+  --radius-sm: 12px;
+  --radius-md: 18px;
+  --radius-lg: 26px;
+  --radius-xl: 34px;
+  --radius-full: 999px;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+
+  --motion-fast: 160ms;
+  --motion-standard: 260ms;
+  --motion-expressive: 420ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-expressive: cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  /* Spring-like motion tokens. Spatial motion may overshoot; effects never do. */
+  --motion-spatial-fast: 220ms cubic-bezier(0.2, 0, 0, 1);
+  --motion-spatial-default: 320ms cubic-bezier(0.2, 0, 0, 1);
+  --motion-spatial-slow: 460ms cubic-bezier(0.2, 0, 0, 1);
+  --motion-effects-fast: 140ms cubic-bezier(0.2, 0, 0, 1);
+  --motion-effects-default: 220ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --primary: #bfc2ff;
+  --on-primary: #1d1b60;
+  --primary-container: #34327b;
+  --on-primary-container: #e1e0ff;
+  --secondary: #7bd8cc;
+  --on-secondary: #003731;
+  --secondary-container: #005048;
+  --on-secondary-container: #99f2e5;
+  --tertiary: #ffb690;
+  --on-tertiary: #532006;
+  --tertiary-container: #713610;
+  --on-tertiary-container: #ffdbc9;
+  --error: #ffb4ab;
+  --on-error: #690005;
+  --error-container: #93000a;
+  --on-error-container: #ffdad6;
+
+  --surface: #111116;
+  --surface-dim: #111116;
+  --surface-bright: #37363d;
+  --surface-container-lowest: #0c0c11;
+  --surface-container-low: #19181e;
+  --surface-container: #1d1c22;
+  --surface-container-high: #28272d;
+  --surface-container-highest: #333138;
+  --on-surface: #e6e1e9;
+  --on-surface-variant: #c8c5d0;
+  --outline: #928f9a;
+  --outline-variant: #46464f;
+  --inverse-surface: #e6e1e9;
+  --inverse-on-surface: #303038;
+
+  --shadow-soft: 0 1px 2px rgb(0 0 0 / 30%), 0 14px 40px rgb(0 0 0 / 32%);
+  --shadow-lifted: 0 2px 8px rgb(0 0 0 / 38%), 0 24px 70px rgb(0 0 0 / 46%);
+  --glow: 0 0 0 1px rgb(191 194 255 / 10%), 0 20px 70px rgb(80 70 220 / 18%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-fast: 0ms;
+    --motion-standard: 0ms;
+    --motion-expressive: 0ms;
+    --motion-spatial-fast: 0ms linear;
+    --motion-spatial-default: 0ms linear;
+    --motion-spatial-slow: 0ms linear;
+    --motion-effects-fast: 0ms linear;
+    --motion-effects-default: 0ms linear;
+  }
+}

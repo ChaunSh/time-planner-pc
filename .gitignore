@@ -1,0 +1,43 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+node_modules
+dist
+dist-android
+dist-ssr
+*.local
+
+# Local setup, diagnostics and quarantine
+.setup/
+.trash/
+*.bak
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# Generated release artifacts (available in the working tree)
+release/
+
+# .NET sidecar build output
+windows-mail-service/bin/
+windows-mail-service/obj/
+tests/**/bin/
+tests/**/obj/
+src-tauri/resources/mail-service/*
+!src-tauri/resources/mail-service/README.txt
+!src-tauri/resources/mail-service/CoursePlanner.MailService.exe
+
