@@ -1,66 +1,83 @@
-import { useMemo } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "../components/Icon";
 import { usePreferences } from "../i18n";
 import type { CalendarEvent } from "../types";
-import { formatLongDate, formatTime, isSameDay } from "./date";
+import { EventHoverCard } from "./EventHoverCard";
+import { intersectsDay, positionDayIntervals } from "./dayIntervals";
+import { formatLongDate, formatTime, isSameDay, parseEventDate } from "./date";
 
-const START_HOUR = 8;
-const END_HOUR = 22;
 const HOUR_HEIGHT = 64;
 
 interface DayCalendarProps {
   day: Date;
   events: CalendarEvent[];
-  onAddEvent: () => void;
+  startHour: number;
+  endHour: number;
   onToggleComplete: (event: CalendarEvent) => void;
   onSelectEvent: (event: CalendarEvent) => void;
 }
 
-export function DayCalendar({ day, events, onAddEvent, onToggleComplete, onSelectEvent }: DayCalendarProps) {
+export function DayCalendar({ day, events, startHour, endHour, onToggleComplete, onSelectEvent }: DayCalendarProps) {
   const { language, t } = usePreferences();
   const locale = language === "zh" ? "zh-CN" : "en-US";
   const today = new Date();
+  const [hovered, setHovered] = useState<{ event: CalendarEvent; anchor: DOMRect } | null>(null);
+  const hoverCloseTimer = useRef<number | null>(null);
+
+  const cancelHoverClose = useCallback(() => {
+    if (hoverCloseTimer.current !== null) {
+      window.clearTimeout(hoverCloseTimer.current);
+      hoverCloseTimer.current = null;
+    }
+  }, []);
+
+  const showHover = useCallback(
+    (event: CalendarEvent, anchor: DOMRect) => {
+      cancelHoverClose();
+      setHovered({ event, anchor });
+    },
+    [cancelHoverClose],
+  );
+
+  const scheduleHoverClose = useCallback(() => {
+    cancelHoverClose();
+    hoverCloseTimer.current = window.setTimeout(() => {
+      setHovered(null);
+      hoverCloseTimer.current = null;
+    }, 180);
+  }, [cancelHoverClose]);
+
+  useEffect(() => () => cancelHoverClose(), [cancelHoverClose]);
   const hours = useMemo(
-    () => Array.from({ length: END_HOUR - START_HOUR + 1 }, (_, index) => START_HOUR + index),
-    [],
+    () => Array.from({ length: endHour - startHour + 1 }, (_, index) => startHour + index),
+    [startHour, endHour],
   );
   const dayEvents = useMemo(
-    () => events.filter((event) => isSameDay(new Date(event.startAt), day)),
+    () => events.filter((event) => intersectsDay(event, day)),
     [day, events],
   );
-  const allDay = dayEvents.filter((event) => event.allDay);
-  const timed = dayEvents
-    .filter((event) => !event.allDay)
-    .map((event) => {
-      const start = new Date(event.startAt);
-      const end = new Date(event.endAt);
-      const startMinutes = start.getHours() * 60 + start.getMinutes();
-      const endMinutes = Math.max(startMinutes + 25, end.getHours() * 60 + end.getMinutes());
-      return {
-        event,
-        top: ((startMinutes - START_HOUR * 60) / 60) * HOUR_HEIGHT,
-        height: Math.max(30, ((endMinutes - startMinutes) / 60) * HOUR_HEIGHT),
-      };
-    })
-    .filter(({ top }) => top >= 0 && top <= (END_HOUR - START_HOUR) * HOUR_HEIGHT);
+  const allDay = useMemo(() => dayEvents.filter((event) => event.allDay), [dayEvents]);
+  const timed = useMemo(() => {
+    const rangeStart = startHour * 60;
+    const rangeEnd = endHour * 60;
+    return positionDayIntervals(dayEvents, day)
+      .filter((item) => item.endMinute > rangeStart && item.startMinute < rangeEnd)
+      .map((item) => {
+        const start = Math.max(item.startMinute, rangeStart);
+        const end = Math.min(item.endMinute, rangeEnd);
+        return {
+          ...item,
+          top: ((start - rangeStart) / 60) * HOUR_HEIGHT,
+          height: Math.max(18, ((end - start) / 60) * HOUR_HEIGHT),
+        };
+      });
+  }, [dayEvents, day, startHour, endHour]);
 
-  const nowTop = ((today.getHours() * 60 + today.getMinutes() - START_HOUR * 60) / 60) * HOUR_HEIGHT;
-  const showNow = isSameDay(day, today) && nowTop >= 0 && nowTop <= (END_HOUR - START_HOUR) * HOUR_HEIGHT;
+  const nowTop = ((today.getHours() * 60 + today.getMinutes() - startHour * 60) / 60) * HOUR_HEIGHT;
+  const showNow = isSameDay(day, today) && nowTop >= 0 && nowTop <= (endHour - startHour) * HOUR_HEIGHT;
 
   return (
     <section className="day-calendar" aria-label={formatLongDate(day, locale)}>
-      <div className="day-calendar__head">
-        <div>
-          <span>{new Intl.DateTimeFormat(locale, { weekday: "long" }).format(day)}</span>
-          <h2>{formatLongDate(day, locale)}</h2>
-          <p>{t("courses.sessionCount", { count: dayEvents.length })}</p>
-        </div>
-        <button className="btn btn--tonal" type="button" onClick={onAddEvent}>
-          <Icon name="plus" size={17} />
-          {t("calendar.addEvent")}
-        </button>
-      </div>
-
       {allDay.length > 0 && (
         <div className="day-calendar__allday">
           <span>{t("calendar.allDay")}</span>
@@ -70,6 +87,8 @@ export function DayCalendar({ day, events, onAddEvent, onToggleComplete, onSelec
                 key={event.id}
                 type="button"
                 className={`all-day-chip all-day-chip--${event.eventType}${event.completed ? " is-completed" : ""}`}
+                onMouseEnter={(mouseEvent) => showHover(event, mouseEvent.currentTarget.getBoundingClientRect())}
+                onMouseLeave={scheduleHoverClose}
                 onClick={() => onToggleComplete(event)}
                 title={t("calendar.toggleComplete")}
               >
@@ -80,10 +99,10 @@ export function DayCalendar({ day, events, onAddEvent, onToggleComplete, onSelec
         </div>
       )}
 
-      <div className="day-calendar__body" style={{ height: (END_HOUR - START_HOUR) * HOUR_HEIGHT }}>
+      <div className="day-calendar__body" style={{ height: (endHour - startHour) * HOUR_HEIGHT }}>
         <div className="week-calendar__times">
           {hours.map((hour) => (
-            <span key={hour} style={{ top: (hour - START_HOUR) * HOUR_HEIGHT }}>
+            <span key={hour} style={{ top: (hour - startHour) * HOUR_HEIGHT }}>
               {`${`${hour}`.padStart(2, "0")}:00`}
             </span>
           ))}
@@ -93,49 +112,63 @@ export function DayCalendar({ day, events, onAddEvent, onToggleComplete, onSelec
             <span
               key={hour}
               className="hour-line"
-              style={{ top: (hour - START_HOUR) * HOUR_HEIGHT }}
+              style={{ top: (hour - startHour) * HOUR_HEIGHT }}
             />
           ))}
-          {timed.map(({ event, top, height }) => (
-            <article
-              key={event.id}
-              className={`calendar-event calendar-event--${event.eventType}${event.completed ? " is-completed" : ""}${event.source !== "course" && event.source !== "academic" ? " is-clickable" : ""}`}
-              style={{ top, height }}
-              role={event.source !== "course" && event.source !== "academic" ? "button" : undefined}
-              tabIndex={event.source !== "course" && event.source !== "academic" ? 0 : undefined}
-              onClick={() => onSelectEvent(event)}
-              onKeyDown={(keyboardEvent) => {
-                if (keyboardEvent.key === "Enter" || keyboardEvent.key === " ") {
-                  keyboardEvent.preventDefault();
-                  onSelectEvent(event);
-                }
-              }}
-            >
-              <button
-                type="button"
-                className="event-check"
-                onClick={(clickEvent) => {
-                  clickEvent.stopPropagation();
-                  onToggleComplete(event);
+          {timed.map(({ event, top, height, column, columns }) => {
+            const clickable = event.source !== "course" && event.source !== "academic";
+            const timeRange = `${formatTime(parseEventDate(event.startAt), locale)}–${formatTime(parseEventDate(event.endAt), locale)}`;
+            const densityClass =
+              height < 28 ? " calendar-event--tiny" : height < 42 ? " calendar-event--compact" : "";
+            return (
+              <article
+                key={event.id}
+                className={`calendar-event calendar-event--${event.eventType}${densityClass}${event.completed ? " is-completed" : ""}${clickable ? " is-clickable" : ""}`}
+                style={{
+                  top,
+                  height,
+                  left: `calc(${(column * 100) / columns}% + 2px)`,
+                  right: `calc(${((columns - column - 1) * 100) / columns}% + 2px)`,
                 }}
-                aria-label={t("calendar.toggleComplete")}
-                aria-pressed={event.completed}
-                style={event.source === "course" || event.source === "academic" ? { visibility: "hidden" } : undefined}
+                title={`${event.title} · ${timeRange}`}
+                role={clickable ? "button" : undefined}
+                tabIndex={clickable ? 0 : undefined}
+                onMouseEnter={(mouseEvent) => showHover(event, mouseEvent.currentTarget.getBoundingClientRect())}
+                onMouseLeave={scheduleHoverClose}
+                onFocus={(focusEvent) => showHover(event, focusEvent.currentTarget.getBoundingClientRect())}
+                onBlur={scheduleHoverClose}
+                onClick={() => onSelectEvent(event)}
+                onKeyDown={(keyboardEvent) => {
+                  if (keyboardEvent.key === "Enter" || keyboardEvent.key === " ") {
+                    keyboardEvent.preventDefault();
+                    onSelectEvent(event);
+                  }
+                }}
               >
-                {event.completed && <Icon name="check" size={11} />}
-              </button>
-              <strong>{event.title}</strong>
-              <span>
-                {formatTime(new Date(event.startAt), locale)}–{formatTime(new Date(event.endAt), locale)}
-              </span>
-              {event.location && (
-                <span className="calendar-event__location">
-                  <Icon name="pin" size={10} />
-                  {event.location}
-                </span>
-              )}
-            </article>
-          ))}
+                <button
+                  type="button"
+                  className="event-check"
+                  onClick={(clickEvent) => {
+                    clickEvent.stopPropagation();
+                    onToggleComplete(event);
+                  }}
+                  aria-label={t("calendar.toggleComplete")}
+                  aria-pressed={event.completed}
+                  style={!clickable ? { visibility: "hidden" } : undefined}
+                >
+                  {event.completed && <Icon name="check" size={11} />}
+                </button>
+                <strong>{event.title}</strong>
+                <span className="calendar-event__time">{timeRange}</span>
+                {event.location && (
+                  <span className="calendar-event__location">
+                    <Icon name="pin" size={10} />
+                    {event.location}
+                  </span>
+                )}
+              </article>
+            );
+          })}
           {showNow && (
             <span className="now-line" style={{ top: nowTop }} aria-label={t("calendar.currentTime")}>
               <span />
@@ -145,14 +178,19 @@ export function DayCalendar({ day, events, onAddEvent, onToggleComplete, onSelec
             <div className="day-empty">
               <h3>{t("calendar.noUpcoming")}</h3>
               <p>{t("calendar.eventHint")}</p>
-              <button className="btn btn--filled" type="button" onClick={onAddEvent}>
-                <Icon name="plus" size={17} />
-                {t("calendar.addEvent")}
-              </button>
             </div>
           )}
         </div>
       </div>
+      {hovered && (
+        <EventHoverCard
+          event={hovered.event}
+          anchor={hovered.anchor}
+          locale={locale}
+          onMouseEnter={cancelHoverClose}
+          onMouseLeave={scheduleHoverClose}
+        />
+      )}
     </section>
   );
 }

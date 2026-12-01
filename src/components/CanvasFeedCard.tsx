@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
+import { formatMonthDayTime } from "../calendar/date";
 import { Icon } from "./Icon";
+import { M3Select } from "./M3Select";
 import { useAppInfo } from "../hooks/useAppInfo";
 import { usePreferences } from "../i18n";
-import { api, errorMessage } from "../services/tauri";
+import { errorMessage } from "../services/tauri";
+import { winApi } from "../services/windowsApi";
 import type { CanvasFeedStatus, CanvasFeedSyncResult } from "../types";
 
 interface CanvasFeedCardProps {
@@ -14,13 +17,7 @@ function formatTimestamp(value: string | null | undefined, locale: string): stri
   if (!value) return null;
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return null;
-  return new Intl.DateTimeFormat(locale, {
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  }).format(date);
+  return formatMonthDayTime(date, locale);
 }
 
 export function CanvasFeedCard({ onSynced }: CanvasFeedCardProps) {
@@ -42,8 +39,8 @@ export function CanvasFeedCard({ onSynced }: CanvasFeedCardProps) {
       setSyncing(true);
       if (!quiet) setError(null);
       try {
-        const result = await api.syncCanvasFeed();
-        const next = await api.getCanvasFeedStatus();
+        const result = await winApi.syncCanvasFeed();
+        const next = await winApi.getCanvasFeedStatus();
         setStatus(next);
         onSynced(result);
         setNotice(
@@ -67,7 +64,7 @@ export function CanvasFeedCard({ onSynced }: CanvasFeedCardProps) {
     let cancelled = false;
     void (async () => {
       try {
-        const next = await api.getCanvasFeedStatus();
+        const next = await winApi.getCanvasFeedStatus();
         if (!cancelled) setStatus(next);
       } catch (cause) {
         if (!cancelled) setError(errorMessage(cause));
@@ -80,16 +77,35 @@ export function CanvasFeedCard({ onSynced }: CanvasFeedCardProps) {
 
   useEffect(() => {
     if (info?.platform !== "windows") return;
-    let stops: Array<() => void> = [];
-    void listen("canvas-feed-synced", () => {
-      void api.getCanvasFeedStatus().then(setStatus).catch(() => undefined);
-    }).then((stop) => stops.push(stop));
-    void listen<string>("canvas-feed-sync-failed", (event) => {
-      setError(`${t("canvas.feedError")} ${event.payload}`);
-    }).then((stop) => stops.push(stop));
+    let disposed = false;
+    const stops: Array<() => void> = [];
+    const register = (promise: Promise<() => void>) => {
+      void promise
+        .then((stop) => {
+          if (disposed) stop();
+          else stops.push(stop);
+        })
+        .catch(() => {});
+    };
+    register(
+      listen("canvas-feed-synced", () => {
+        void winApi
+          .getCanvasFeedStatus()
+          .then((next) => {
+            if (!disposed) setStatus(next);
+          })
+          .catch(() => undefined);
+      }),
+    );
+    register(
+      listen<string>("canvas-feed-sync-failed", (event) => {
+        if (!disposed) setError(`${t("canvas.feedError")} ${event.payload}`);
+      }),
+    );
     return () => {
-      stops.forEach((stop) => stop());
-      stops = [];
+      disposed = true;
+      for (const stop of stops) stop();
+      stops.length = 0;
     };
   }, [info?.platform, t]);
 
@@ -101,7 +117,7 @@ export function CanvasFeedCard({ onSynced }: CanvasFeedCardProps) {
     setBusy(true);
     setError(null);
     try {
-      const next = await api.saveCanvasFeedUrl(url);
+      const next = await winApi.saveCanvasFeedUrl(url);
       setStatus(next);
       setUrl("");
       setNotice(t("canvas.feedSaved"));
@@ -117,7 +133,7 @@ export function CanvasFeedCard({ onSynced }: CanvasFeedCardProps) {
     setBusy(true);
     setError(null);
     try {
-      setStatus(await api.clearCanvasFeedUrl());
+      setStatus(await winApi.clearCanvasFeedUrl());
       setNotice(null);
     } catch (cause) {
       setError(`${t("canvas.feedError")} ${errorMessage(cause)}`);
@@ -130,7 +146,7 @@ export function CanvasFeedCard({ onSynced }: CanvasFeedCardProps) {
     setBusy(true);
     setError(null);
     try {
-      setStatus(await api.setCanvasFeedRefreshMinutes(minutes));
+      setStatus(await winApi.setCanvasFeedRefreshMinutes(minutes));
     } catch (cause) {
       setError(`${t("canvas.feedError")} ${errorMessage(cause)}`);
     } finally {
@@ -172,7 +188,7 @@ export function CanvasFeedCard({ onSynced }: CanvasFeedCardProps) {
           />
         </label>
         <button
-          className="btn btn--tonal"
+          className="btn btn--text"
           type="button"
           onClick={() => void save()}
           disabled={busy || syncing || url.trim().length === 0}
@@ -180,7 +196,7 @@ export function CanvasFeedCard({ onSynced }: CanvasFeedCardProps) {
           {t("canvas.feedSave")}
         </button>
         <button
-          className="btn btn--filled"
+          className="btn btn--tonal"
           type="button"
           onClick={() => void runSync(false)}
           disabled={busy || syncing || !status?.configured}
@@ -204,17 +220,20 @@ export function CanvasFeedCard({ onSynced }: CanvasFeedCardProps) {
         <span>{lastSync ? t("canvas.feedLastSync", { time: lastSync }) : t("canvas.feedNeverSynced")}</span>
         <label className="toggle-label">
           {t("canvas.feedAutoRefresh")}
-          <select
-            value={status?.autoRefreshMinutes ?? 30}
-            onChange={(event) => void changeRefresh(Number(event.target.value))}
+          <M3Select
+            compact
+            value={String(status?.autoRefreshMinutes ?? 30)}
+            onChange={(next) => void changeRefresh(Number(next))}
             disabled={busy || syncing || !status?.configured}
-          >
-            <option value={0}>{t("canvas.feedOff")}</option>
-            <option value={15}>{t("canvas.feedEveryMinutes", { minutes: 15 })}</option>
-            <option value={30}>{t("canvas.feedEveryMinutes", { minutes: 30 })}</option>
-            <option value={60}>{t("canvas.feedEveryMinutes", { minutes: 60 })}</option>
-            <option value={120}>{t("canvas.feedEveryMinutes", { minutes: 120 })}</option>
-          </select>
+            aria-label={t("canvas.feedAutoRefresh")}
+            options={[
+              { value: "0", label: t("canvas.feedOff") },
+              { value: "15", label: t("canvas.feedEveryMinutes", { minutes: 15 }) },
+              { value: "30", label: t("canvas.feedEveryMinutes", { minutes: 30 }) },
+              { value: "60", label: t("canvas.feedEveryMinutes", { minutes: 60 }) },
+              { value: "120", label: t("canvas.feedEveryMinutes", { minutes: 120 }) },
+            ]}
+          />
         </label>
         <span className="canvas-feed-card__hint">{t("canvas.feedPasteHint")}</span>
       </div>

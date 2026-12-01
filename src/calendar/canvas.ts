@@ -8,15 +8,16 @@ const DEADLINE_DURATION_MS = 30 * 60 * 1000;
  * actions routed to the Canvas deadline table instead of calendar_events.
  */
 export function canvasDeadlineToCalendarEvent(deadline: CanvasDeadline): CalendarEvent | null {
-  if (!deadline.dueAt || deadline.cancelled) return null;
+  // Priority: user planning time > user real-deadline override > Canvas feed.
+  const displayAt = deadline.plannedAt ?? deadline.dueOverrideAt ?? deadline.dueAt;
+  if (!displayAt || deadline.cancelled || deadline.removed) return null;
 
-  const start = new Date(
-    deadline.allDay ? `${deadline.dueAt}T00:00:00` : deadline.dueAt,
-  );
+  const allDay = deadline.allDay && !deadline.plannedAt;
+  const start = new Date(allDay ? `${displayAt}T00:00:00` : displayAt);
   if (Number.isNaN(start.getTime())) return null;
 
   const end = new Date(
-    deadline.allDay ? start.getTime() + 86_400_000 : start.getTime() + DEADLINE_DURATION_MS,
+    allDay ? start.getTime() + 86_400_000 : start.getTime() + DEADLINE_DURATION_MS,
   );
 
   return {
@@ -24,11 +25,12 @@ export function canvasDeadlineToCalendarEvent(deadline: CanvasDeadline): Calenda
     title: deadline.title,
     startAt: start.toISOString(),
     endAt: end.toISOString(),
-    allDay: deadline.allDay,
+    allDay,
     eventType: "deadline",
     completed: deadline.submissionStatus === "submitted",
     location: deadline.courseName ?? null,
     description: deadline.description ?? null,
+    url: deadline.url ?? null,
     source: "canvas",
     canvasDeadlineId: deadline.id,
   };

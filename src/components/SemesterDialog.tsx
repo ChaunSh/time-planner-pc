@@ -1,5 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { toIsoDate } from "../calendar/date";
+import { useDialogLock } from "../hooks/useDialogLock";
 import { Icon } from "./Icon";
+import { M3DateTimePicker } from "./M3DateTimePicker";
+import { AcademicCalendarImport } from "@platform";
 import { usePreferences } from "../i18n";
 import { errorMessage } from "../services/tauri";
 import type { CreateSemesterInput, Semester } from "../types";
@@ -9,16 +13,12 @@ interface SemesterDialogProps {
   semester?: Semester | null;
   onClose: () => void;
   onSave: (input: CreateSemesterInput) => Promise<unknown>;
+  onRefresh?: () => Promise<void> | void;
+  onEnsureSemester?: (input: CreateSemesterInput) => Promise<Semester>;
 }
 
-function toIsoDate(date: Date): string {
-  const year = date.getFullYear();
-  const month = `${date.getMonth() + 1}`.padStart(2, "0");
-  const day = `${date.getDate()}`.padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
-
-export function SemesterDialog({ open, semester, onClose, onSave }: SemesterDialogProps) {
+export function SemesterDialog({ open, semester, onClose, onSave, onRefresh, onEnsureSemester }: SemesterDialogProps) {
+  useDialogLock(open);
   const { t } = usePreferences();
   const inputRef = useRef<HTMLInputElement>(null);
   const [name, setName] = useState("");
@@ -31,9 +31,11 @@ export function SemesterDialog({ open, semester, onClose, onSave }: SemesterDial
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [pdfExpanded, setPdfExpanded] = useState(false);
 
   useEffect(() => {
     if (!open) return;
+    setPdfExpanded(false);
     if (semester) {
       setName(semester.name);
       setAcademicYear(semester.academicYear);
@@ -47,18 +49,26 @@ export function SemesterDialog({ open, semester, onClose, onSave }: SemesterDial
       date.setMonth(date.getMonth() + 4);
       setEndDate(toIsoDate(date));
     }
-  }, [open, semester]);
+  // Initialize once when the dialog opens. Saving the current draft for PDF
+  // import changes the semester prop but must not reset the form or collapse
+  // the results column.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
     setError(null);
     const timeout = window.setTimeout(() => inputRef.current?.focus(), 60);
+    return () => window.clearTimeout(timeout);
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape" && !busy) onClose();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => {
-      window.clearTimeout(timeout);
       window.removeEventListener("keydown", onKeyDown);
     };
   }, [open, busy, onClose]);
@@ -89,7 +99,7 @@ export function SemesterDialog({ open, semester, onClose, onSave }: SemesterDial
       }}
     >
       <section
-        className="dialog"
+        className={`dialog dialog--semester${pdfExpanded ? " is-pdf-expanded" : ""}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby="semester-dialog-title"
@@ -115,7 +125,10 @@ export function SemesterDialog({ open, semester, onClose, onSave }: SemesterDial
           </button>
         </header>
 
-        <form className="dialog__form" onSubmit={submit}>
+        <div className="dialog__form semester-dialog__form">
+          <div className="semester-dialog__body">
+          <div className="semester-dialog__main">
+          <form id="semester-form" className="semester-dialog__fields" onSubmit={submit}>
           <label className="field">
             <span>{t("semesters.name")}</span>
             <input
@@ -140,45 +153,62 @@ export function SemesterDialog({ open, semester, onClose, onSave }: SemesterDial
           <div className="field-row">
             <label className="field">
               <span>{t("semesters.startDate")}</span>
-              <input
-                type="date"
+              <M3DateTimePicker
+                mode="date"
                 value={startDate}
-                onChange={(event) => setStartDate(event.target.value)}
+                onChange={setStartDate}
                 required
+                aria-label={t("semesters.startDate")}
               />
             </label>
             <label className="field">
               <span>{t("semesters.endDate")}</span>
-              <input
-                type="date"
+              <M3DateTimePicker
+                mode="date"
                 value={endDate}
-                onChange={(event) => setEndDate(event.target.value)}
+                onChange={setEndDate}
                 required
+                aria-label={t("semesters.endDate")}
               />
             </label>
           </div>
+          </form>
+
+          <AcademicCalendarImport
+            onRefresh={onRefresh ?? (() => undefined)}
+            expanded={pdfExpanded}
+            onExpandedChange={setPdfExpanded}
+            draftSemesterName={name}
+            onEnsureSemester={
+              onEnsureSemester
+                ? () => onEnsureSemester({ name, academicYear, startDate, endDate })
+                : undefined
+            }
+          />
 
           {error && (
             <p className="form-error" role="alert">
               {t("errors.saveFailed")} {error}
             </p>
           )}
-
-          <footer className="dialog__actions">
-            <button className="btn btn--text" type="button" onClick={onClose} disabled={busy}>
-              {t("common.cancel")}
-            </button>
-            <button className="btn btn--filled" type="submit" disabled={busy}>
-              {busy
-                ? semester
-                  ? t("semesters.saving")
-                  : t("semesters.creating")
-                : semester
-                  ? t("semesters.saveChanges")
-                  : t("semesters.create")}
-            </button>
-          </footer>
-        </form>
+          </div>
+          {pdfExpanded && <aside className="semester-dialog__results" id="academic-pdf-results" />}
+          </div>
+        </div>
+        <footer className="dialog__actions semester-dialog__actions">
+          <button className="btn btn--text" type="button" onClick={onClose} disabled={busy}>
+            {t("common.cancel")}
+          </button>
+          <button className="btn btn--filled" type="submit" form="semester-form" disabled={busy}>
+            {busy
+              ? semester
+                ? t("semesters.saving")
+                : t("semesters.creating")
+              : semester
+                ? t("semesters.saveChanges")
+                : t("semesters.create")}
+          </button>
+        </footer>
       </section>
     </div>
   );

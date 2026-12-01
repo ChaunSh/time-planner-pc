@@ -1,10 +1,12 @@
 <resources>
-    <string name="app_name">"Course Planner"</string>
-    <string name="main_activity_title">"Course Planner"</string>
-    <string name="widget_title">"课程规划"</string>
-    <string name="widget_next">"下一节"</string>
-    <string name="widget_empty">"打开应用以同步日程"</string>
-    <string name="widget_no_more">"今天没有更多安排"</string>
-    <string name="widget_all_day">"全天"</string>
-    <string name="widget_due">"截止"</string>
+    <string name="app_name">Course Planner</string>
+    <string name="main_activity_title">Course Planner</string>
+    <string name="widget_title">Course Planner</string>
+    <string name="widget_next">Up next</string>
+    <string name="widget_empty">Open the app to load your schedule</string>
+    <string name="widget_stale">Open the app to refresh your schedule</string>
+    <string name="widget_no_more">Nothing else today</string>
+    <string name="widget_all_day">All day</string>
+    <string name="widget_due">Due</string>
+    <string name="widget_refresh">Refresh schedule</string>
 </resources>

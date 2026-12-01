@@ -21,7 +21,8 @@ uuid = { version = "1", features = ["v4"] }
 chrono = { version = "0.4", features = ["serde"] }
 chrono-tz = "0.10"
 regex = "1"
-reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "gzip", "json"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "gzip", "json", "multipart"] }
+base64 = "0.22"
 tokio = { version = "1", features = ["time", "net", "sync"] }
 axum = "0.8"
 axum-server = { version = "0.9", features = ["tls-rustls"] }
@@ -33,6 +34,11 @@ mdns-sd = "0.22"
 
 [target.'cfg(target_os = "windows")'.dependencies]
 keyring = { version = "3", features = ["windows-native"] }
+winreg = "0.56"
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.21"
+ndk-context = "0.1"
 
 [profile.dev]
 # This machine's MSVC 14.44 emits D8050 when cc-rs passes /Z7 while compiling

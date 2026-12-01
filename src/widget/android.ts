@@ -7,6 +7,8 @@ interface AndroidWidgetItem {
   time: string;
   location: string;
   allDay: boolean;
+  startMillis: number;
+  endMillis: number;
 }
 
 export interface AndroidWidgetSnapshot {
@@ -14,7 +16,10 @@ export interface AndroidWidgetSnapshot {
   semester: string | null;
   next: AndroidWidgetItem | null;
   later: AndroidWidgetItem[];
-  deadline: { title: string; time: string } | null;
+  deadline: { title: string; time: string; dueMillis: number } | null;
+  validUntil: number;
+  candidates: AndroidWidgetItem[];
+  deadlines: Array<{ title: string; time: string; dueMillis: number }>;
 }
 
 function startOfDay(date: Date): Date {
@@ -28,8 +33,9 @@ function parseEvent(event: CalendarEvent): {
   location: string;
   allDay: boolean;
 } | null {
-  const start = new Date(event.allDay ? `${event.startAt}T00:00:00` : event.startAt);
-  const end = new Date(event.allDay ? `${event.endAt}T23:59:59` : event.endAt);
+  const parse = (value: string) => new Date(/^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T00:00:00` : value);
+  const start = parse(event.startAt);
+  const end = parse(event.endAt);
   if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return null;
   return {
     title: event.title,
@@ -52,12 +58,19 @@ export async function loadAndroidWidgetSnapshot(
   locale: string,
 ): Promise<AndroidWidgetSnapshot> {
   const now = new Date();
+  // Project a bounded horizon while the shared application core is running.
+  // Android can filter those occurrences later without reimplementing recurrence.
+  const horizon = new Date(now);
+  horizon.setDate(horizon.getDate() + 30);
   const empty: AndroidWidgetSnapshot = {
     generatedAt: now.toISOString(),
     semester: null,
     next: null,
     later: [],
     deadline: null,
+    validUntil: horizon.getTime(),
+    candidates: [],
+    deadlines: [],
   };
   const dashboard = await api.getDashboard();
   const semester =
@@ -76,13 +89,15 @@ export async function loadAndroidWidgetSnapshot(
   ]);
   const projected = courseSessionsToCalendarEvents(courses, semester, exceptions, dates);
   const today = startOfDay(now).getTime();
-  const tomorrow = today + 86_400_000;
-  const upcoming = [...projected, ...events]
+  const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime();
+  const candidates = [...projected, ...events]
+    .filter((event) => !event.completed)
     .map(parseEvent)
     .filter((item): item is NonNullable<ReturnType<typeof parseEvent>> => item !== null)
     .filter((item) => item.end.getTime() > now.getTime())
-    .filter((item) => item.start.getTime() >= today && item.start.getTime() < tomorrow)
+    .filter((item) => item.start.getTime() < horizon.getTime())
     .sort((left, right) => left.start.getTime() - right.start.getTime());
+  const upcoming = candidates.filter((item) => item.start.getTime() < tomorrow && item.end.getTime() > today);
 
   const toItem = (item: (typeof upcoming)[number]): AndroidWidgetItem => ({
     title: item.title,
@@ -91,43 +106,49 @@ export async function loadAndroidWidgetSnapshot(
       : `${timeLabel(item.start, locale)}–${timeLabel(item.end, locale)}`,
     location: item.location,
     allDay: item.allDay,
+    startMillis: item.start.getTime(),
+    endMillis: item.end.getTime(),
   });
 
-  const deadline =
+  const displayDeadline = (item: (typeof deadlines)[number]) =>
+    item.plannedAt ?? item.dueOverrideAt ?? item.dueAt;
+  const upcomingDeadlines =
     deadlines
-      .filter(
-        (item) =>
+      .filter((item) => {
+        const value = displayDeadline(item);
+        return (
           !item.cancelled &&
           item.submissionStatus !== "submitted" &&
-          item.dueAt &&
-          new Date(item.allDay ? `${item.dueAt}T23:59:59` : item.dueAt) > now,
-      )
+          value &&
+          new Date(item.allDay && !item.plannedAt ? `${value}T23:59:59` : value) > now
+        );
+      })
       .sort(
         (left, right) =>
-          new Date(left.dueAt ?? 0).getTime() - new Date(right.dueAt ?? 0).getTime(),
-      )[0] ?? null;
+          new Date(displayDeadline(left) ?? 0).getTime() -
+          new Date(displayDeadline(right) ?? 0).getTime(),
+      );
+  const deadline = upcomingDeadlines[0] ?? null;
+  const deadlineItem = (item: typeof upcomingDeadlines[number]) => {
+    const due = new Date(
+      item.allDay && !item.plannedAt
+        ? `${displayDeadline(item)!}T23:59:59`
+        : displayDeadline(item)!,
+    );
+    return { title: item.title, dueMillis: due.getTime(), time: new Intl.DateTimeFormat(locale, {
+      month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false,
+    }).format(due) };
+  };
 
   return {
     generatedAt: now.toISOString(),
     semester: semester.name,
     next: upcoming[0] ? toItem(upcoming[0]) : null,
     later: upcoming.slice(1, 3).map(toItem),
-    deadline: deadline
-      ? {
-          title: deadline.title,
-          time: new Intl.DateTimeFormat(locale, {
-            month: "short",
-            day: "numeric",
-            hour: "2-digit",
-            minute: "2-digit",
-            hour12: false,
-          }).format(
-            new Date(
-              deadline.allDay ? `${deadline.dueAt!}T23:59:59` : deadline.dueAt!,
-            ),
-          ),
-        }
-      : null,
+    deadline: deadline ? deadlineItem(deadline) : null,
+    validUntil: horizon.getTime(),
+    candidates: candidates.map(toItem),
+    deadlines: upcomingDeadlines.map(deadlineItem),
   };
 }
 

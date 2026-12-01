@@ -1,0 +1,10 @@
+<resources>
+    <string name="widget_title">课程规划</string>
+    <string name="widget_next">接下来</string>
+    <string name="widget_empty">打开应用以加载日程</string>
+    <string name="widget_stale">打开应用以更新日程</string>
+    <string name="widget_no_more">今天没有更多安排</string>
+    <string name="widget_all_day">全天</string>
+    <string name="widget_due">截止</string>
+    <string name="widget_refresh">刷新日程</string>
+</resources>

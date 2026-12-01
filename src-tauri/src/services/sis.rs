@@ -305,8 +305,8 @@ fn parse_class_section(
     }
 
     if let Some((line_number, value)) = lines.get(index) {
-        if is_schedule_line(value) {
-            let (days, start_time, end_time) = parse_schedule(value);
+        let (days, start_time, end_time) = parse_schedule(value);
+        if !days.is_empty() && start_time.is_some() && end_time.is_some() {
             section.days = days;
             section.start_time = start_time;
             section.end_time = end_time;
@@ -340,7 +340,7 @@ fn parse_class_section(
     }
 
     while index < lines.len() {
-        let (line_number, value) = &lines[index];
+        let (_, value) = &lines[index];
         if let Some((start, end)) = parse_date_range(value) {
             section.start_date = Some(start);
             section.end_date = Some(end);
@@ -357,15 +357,6 @@ fn parse_class_section(
             }
         }
         index += 1;
-
-        if index == lines.len() {
-            warnings.push(warning(
-                "missing_dates",
-                "Class start/end dates were not found.".to_string(),
-                Some(course_code.to_string()),
-                Some(*line_number),
-            ));
-        }
     }
 
     if section.instructors.is_empty() {

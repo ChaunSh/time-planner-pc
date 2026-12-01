@@ -25,15 +25,20 @@ internal static class TokenCacheHelper
             {
                 return;
             }
+            byte[]? clear = null;
             try
             {
                 var encrypted = File.ReadAllBytes(CachePath);
-                var clear = ProtectedData.Unprotect(encrypted, null, DataProtectionScope.CurrentUser);
+                clear = ProtectedData.Unprotect(encrypted, null, DataProtectionScope.CurrentUser);
                 args.TokenCache.DeserializeMsalV3(clear);
             }
             catch (Exception)
             {
                 // A corrupt or foreign cache must not prevent sign-in.
+            }
+            finally
+            {
+                if (clear is not null) CryptographicOperations.ZeroMemory(clear);
             }
         }
     }
@@ -46,10 +51,11 @@ internal static class TokenCacheHelper
         }
         lock (Sync)
         {
+            byte[]? clear = null;
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(CachePath)!);
-                var clear = args.TokenCache.SerializeMsalV3();
+                clear = args.TokenCache.SerializeMsalV3();
                 var encrypted = ProtectedData.Protect(clear, null, DataProtectionScope.CurrentUser);
                 var temporary = CachePath + ".tmp";
                 File.WriteAllBytes(temporary, encrypted);
@@ -58,6 +64,10 @@ internal static class TokenCacheHelper
             catch (Exception)
             {
                 // Persistence failure degrades to in-memory tokens only.
+            }
+            finally
+            {
+                if (clear is not null) CryptographicOperations.ZeroMemory(clear);
             }
         }
     }

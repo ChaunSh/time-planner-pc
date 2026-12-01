@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { createPortal } from "react-dom";
 import { Icon } from "./Icon";
+import { M3Select } from "./M3Select";
+import { useDialogLock } from "../hooks/useDialogLock";
 import { usePreferences } from "../i18n";
 import { api, errorMessage } from "../services/tauri";
 import type { ImportSummary, Semester, SisParseResult } from "../types";
@@ -20,6 +23,7 @@ export function SisImportDialog({
   onImported,
 }: SisImportDialogProps) {
   const { t } = usePreferences();
+  useDialogLock(open);
   const [text, setText] = useState("");
   const [result, setResult] = useState<SisParseResult | null>(null);
   const [semesterId, setSemesterId] = useState(defaultSemesterId ?? semesters[0]?.id ?? "");
@@ -78,7 +82,7 @@ export function SisImportDialog({
     }
   };
 
-  return (
+  return createPortal(
     <div
       className="dialog-backdrop"
       role="presentation"
@@ -87,7 +91,7 @@ export function SisImportDialog({
       }}
     >
       <section
-        className="dialog dialog--wide"
+        className="dialog dialog--wide dialog--course"
         role="dialog"
         aria-modal="true"
         aria-labelledby="sis-dialog-title"
@@ -155,18 +159,18 @@ export function SisImportDialog({
               <div className="sis-preview__target">
                 <label className="field">
                   <span>{t("courses.targetSemester")}</span>
-                  <select
+                  <M3Select
                     value={semesterId}
-                    onChange={(event) => setSemesterId(event.target.value)}
-                    required
-                  >
-                    <option value="">{t("courses.selectSemester")}</option>
-                    {semesters.map((semester) => (
-                      <option key={semester.id} value={semester.id}>
-                        {semester.name} · {semester.academicYear}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={setSemesterId}
+                    aria-label={t("courses.targetSemester")}
+                    options={[
+                      { value: "", label: t("courses.selectSemester") },
+                      ...semesters.map((semester) => ({
+                        value: semester.id,
+                        label: `${semester.name} · ${semester.academicYear}`,
+                      })),
+                    ]}
+                  />
                 </label>
               </div>
 
@@ -251,6 +255,7 @@ export function SisImportDialog({
           </footer>
         </form>
       </section>
-    </div>
+    </div>,
+    document.body,
   );
 }

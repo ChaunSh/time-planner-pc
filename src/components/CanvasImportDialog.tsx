@@ -1,5 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { createPortal } from "react-dom";
 import { Icon } from "./Icon";
+import { useDialogLock } from "../hooks/useDialogLock";
 import { usePreferences } from "../i18n";
 import { api, errorMessage } from "../services/tauri";
 import type { CanvasImportSummary, CanvasParseResult } from "../types";
@@ -23,6 +25,7 @@ function formatDue(value: string | null | undefined, allDay: boolean, locale: st
 
 export function CanvasImportDialog({ open, onClose, onImported }: CanvasImportDialogProps) {
   const { language, t } = usePreferences();
+  useDialogLock(open);
   const locale = language === "zh" ? "zh-CN" : "en-US";
   const [text, setText] = useState("");
   const [result, setResult] = useState<CanvasParseResult | null>(null);
@@ -71,7 +74,7 @@ export function CanvasImportDialog({ open, onClose, onImported }: CanvasImportDi
     }
   };
 
-  return (
+  return createPortal(
     <div
       className="dialog-backdrop"
       role="presentation"
@@ -80,7 +83,7 @@ export function CanvasImportDialog({ open, onClose, onImported }: CanvasImportDi
       }}
     >
       <section
-        className="dialog dialog--wide"
+        className="dialog dialog--wide dialog--canvas"
         role="dialog"
         aria-modal="true"
         aria-labelledby="canvas-dialog-title"
@@ -207,6 +210,7 @@ export function CanvasImportDialog({ open, onClose, onImported }: CanvasImportDi
           </footer>
         </form>
       </section>
-    </div>
+    </div>,
+    document.body,
   );
 }

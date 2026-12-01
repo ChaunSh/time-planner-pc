@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api, errorMessage } from "../services/tauri";
 import type { CreateSemesterInput, DashboardState, Semester } from "../types";
 
@@ -14,21 +14,31 @@ export function useDashboard(): DashboardHook {
   const [dashboard, setDashboard] = useState<DashboardState | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const requestId = useRef(0);
+  const hasLoaded = useRef(false);
 
   const refresh = useCallback(async () => {
-    setLoading(true);
+    const id = ++requestId.current;
+    if (!hasLoaded.current) setLoading(true);
     setError(null);
     try {
-      setDashboard(await api.getDashboard());
+      const next = await api.getDashboard();
+      if (id === requestId.current) {
+        hasLoaded.current = true;
+        setDashboard(next);
+      }
     } catch (cause) {
-      setError(errorMessage(cause));
+      if (id === requestId.current) setError(errorMessage(cause));
     } finally {
-      setLoading(false);
+      if (id === requestId.current) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
     void refresh();
+    return () => {
+      requestId.current++;
+    };
   }, [refresh]);
 
   const createSemester = useCallback(

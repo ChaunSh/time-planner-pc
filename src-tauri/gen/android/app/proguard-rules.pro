@@ -1,4 +1,7 @@
 # Add project specific ProGuard rules here.
+-keep class com.courseplanner.desktop.AndroidSecretStore { public static *; }
+-keep class com.courseplanner.desktop.WidgetNavigation { public static *; }
+-keep class com.courseplanner.desktop.LanNetwork { public static *; }
 # You can control the set of applied configuration files using the
 # proguardFiles setting in build.gradle.
 #

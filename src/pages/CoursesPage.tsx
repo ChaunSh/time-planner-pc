@@ -106,20 +106,17 @@ export function CoursesPage({ dashboard, onRefresh, onCreateSemester }: CoursesP
   };
 
   const sectionCount = courses.reduce((count, course) => count + course.sessions.length, 0);
+  const modalOpen = importOpen || courseDialogOpen || Boolean(exceptionCourse);
 
   return (
-    <section className="page-section">
-      <div className="section-toolbar">
-        <div>
-          <span className="section-kicker">{t("nav.courses")}</span>
-          <h2>{t("courses.title")}</h2>
-          {semester && (
-            <p className="section-subtitle">
-              {semester.name} · {semester.academicYear} · {courses.length}{" "}
-              {t("dashboard.courses")} · {t("courses.sessionCount", { count: sectionCount })}
-            </p>
-          )}
-        </div>
+    <section className={`page-section courses-page${modalOpen ? " is-modal-open" : ""}`}>
+      <div className="section-toolbar section-toolbar--compact">
+        {semester && (
+          <p className="section-context">
+            {semester.name} · {semester.academicYear} · {courses.length}{" "}
+            {t("dashboard.courses")} · {t("courses.sessionCount", { count: sectionCount })}
+          </p>
+        )}
         <div className="section-toolbar__actions">
           {semester ? (
             <>
@@ -132,7 +129,7 @@ export function CoursesPage({ dashboard, onRefresh, onCreateSemester }: CoursesP
                 {t("courses.addCourse")}
               </button>
               <button
-                className="btn btn--filled"
+                className="btn btn--tonal"
                 type="button"
                 onClick={() => setImportOpen(true)}
               >
@@ -149,6 +146,7 @@ export function CoursesPage({ dashboard, onRefresh, onCreateSemester }: CoursesP
         </div>
       </div>
 
+      <div className="courses-scroll">
       {notice && (
         <div className="course-notice" role="status">
           <Icon name="check" size={18} />
@@ -281,6 +279,7 @@ export function CoursesPage({ dashboard, onRefresh, onCreateSemester }: CoursesP
           ))}
         </div>
       )}
+      </div>
 
       <SisImportDialog
         open={importOpen}

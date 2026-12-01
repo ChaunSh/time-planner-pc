@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { listen } from "@tauri-apps/api/event";
 import { Icon } from "./Icon";
 import { useAppInfo } from "../hooks/useAppInfo";
 import { usePreferences } from "../i18n";
@@ -14,7 +15,9 @@ function formatTime(value: string | null | undefined): string {
 export function LanSettingsCard() {
   const { info } = useAppInfo();
   const { t } = usePreferences();
-  const lanSupported = info?.platform === "windows" || info?.platform === "android";
+  const isWindows = info?.platform === "windows";
+  const isAndroid = info?.platform === "android";
+  const lanSupported = isWindows || isAndroid;
   const [identity, setIdentity] = useState<DeviceIdentity | null>(null);
   const [deviceName, setDeviceName] = useState("");
   const [server, setServer] = useState<LanServerInfo | null>(null);
@@ -24,32 +27,78 @@ export function LanSettingsCard() {
   const [port, setPort] = useState("47654");
   const [code, setCode] = useState("");
   const [fingerprint, setFingerprint] = useState("");
+  const [fingerprintVerified, setFingerprintVerified] = useState(false);
   const [busy, setBusy] = useState(false);
   const [discovering, setDiscovering] = useState(false);
   const [syncingPeer, setSyncingPeer] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-
-  const load = async () => {
-    try {
-      const [nextIdentity, nextPeers, nextServer] = await Promise.all([
-        api.deviceIdentity(),
-        api.listLanPeers(),
-        api.lanServerStatus(),
-      ]);
-      setIdentity(nextIdentity);
-      setDeviceName(nextIdentity.name);
-      setPeers(nextPeers);
-      setServer(nextServer);
-    } catch (cause) {
-      setError(errorMessage(cause));
-    }
-  };
+  const [syncIssues, setSyncIssues] = useState<{ local: string[]; remote: string[] } | null>(null);
+  const [pendingIssues, setPendingIssues] = useState<string[]>([]);
+  const [autoSync, setAutoSync] = useState<{ enabled: boolean; lastAttempt: string; lastResult: string } | null>(null);
 
   useEffect(() => {
     if (!lanSupported) return;
-    void load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    let cancelled = false;
+    void (async () => {
+      try {
+        const [nextIdentity, nextPeers, nextServer, nextIssues] = await Promise.all([
+          api.deviceIdentity(),
+          api.listLanPeers(),
+          isWindows ? api.lanServerStatus() : Promise.resolve(null),
+          api.listSyncConflicts(),
+        ]);
+        if (cancelled) return;
+        setIdentity(nextIdentity);
+        setDeviceName(nextIdentity.name);
+        setPeers(nextPeers);
+        if (isWindows) setServer(nextServer);
+        setPendingIssues(nextIssues);
+      } catch (cause) {
+        if (!cancelled) setError(errorMessage(cause));
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [lanSupported, isWindows]);
+
+  useEffect(() => {
+    if (info?.platform !== "android") return;
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    const loadStatus = () => void api.androidLanAutoStatus().then((value) => { if (!disposed) setAutoSync(value); })
+      .catch((cause) => { if (!disposed) setError(errorMessage(cause)); });
+    loadStatus();
+    void listen("lan-auto-sync-status", loadStatus).then((stop) => { if (disposed) stop(); else unlisten = stop; })
+      .catch(() => {});
+    return () => { disposed = true; unlisten?.(); };
+  }, [info?.platform]);
+
+  useEffect(() => {
+    if (!lanSupported) return;
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    void listen("lan-peers-changed", () => {
+      void api.listLanPeers().then((value) => { if (!disposed) setPeers(value); }).catch(() => {});
+      if (isWindows) {
+        void api.lanServerStatus().then((value) => { if (!disposed) setServer(value); }).catch(() => {});
+      }
+    }).then((stop) => { if (disposed) stop(); else unlisten = stop; })
+      .catch(() => {});
+    return () => { disposed = true; unlisten?.(); };
+  }, [lanSupported, isWindows]);
+
+  useEffect(() => {
+    if (!lanSupported) return;
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    void listen("lan-sync-conflicts", () => {
+      void api.listSyncConflicts().then((issues) => { if (!disposed) setPendingIssues(issues); })
+        .catch((cause) => { if (!disposed) setError(errorMessage(cause)); });
+    }).then((stop) => { if (disposed) stop(); else unlisten = stop; })
+      .catch((cause) => { if (!disposed) setError(errorMessage(cause)); });
+    return () => { disposed = true; unlisten?.(); };
   }, [lanSupported]);
 
   if (!lanSupported) return null;
@@ -88,6 +137,12 @@ export function LanSettingsCard() {
       setNotice(t("settings.lanStopped"));
     });
 
+  const refreshCode = () =>
+    run(async () => {
+      setServer(await api.refreshLanPairingCode());
+      setNotice(t("settings.lanCodeRefreshed"));
+    });
+
   const discover = async () => {
     setDiscovering(true);
     setError(null);
@@ -101,6 +156,7 @@ export function LanSettingsCard() {
   };
 
   const useDiscovered = (peer: LanDiscovery) => {
+    setFingerprintVerified(false);
     setAddress(peer.address);
     setPort(String(peer.port));
     setFingerprint(peer.fingerprint);
@@ -108,6 +164,7 @@ export function LanSettingsCard() {
 
   const pair = () =>
     run(async () => {
+      if (!fingerprintVerified) return;
       await api.pairLanDevice({
         address: address.trim(),
         port: Number(port),
@@ -116,6 +173,7 @@ export function LanSettingsCard() {
       });
       setCode("");
       setFingerprint("");
+      setFingerprintVerified(false);
       setPeers(await api.listLanPeers());
       setNotice(t("settings.lanPaired"));
     });
@@ -123,8 +181,12 @@ export function LanSettingsCard() {
   const sync = async (peer: LanPeer) => {
     setSyncingPeer(peer.id);
     setError(null);
+    setSyncIssues(null);
     try {
       const result = await api.syncLanPeer(peer.id);
+      if (result.summary.conflicts.length || result.remoteSummary.conflicts.length) {
+        setSyncIssues({ local: result.summary.conflicts, remote: result.remoteSummary.conflicts });
+      }
       setPeers(await api.listLanPeers());
       setNotice(
         t("settings.lanSyncDone", {
@@ -134,7 +196,8 @@ export function LanSettingsCard() {
         }),
       );
     } catch (cause) {
-      setError(errorMessage(cause));
+      const message = errorMessage(cause);
+      setError(message.includes("LAN_SYNC_TOO_LARGE") ? t("settings.lanTooLarge") : message);
     } finally {
       setSyncingPeer(null);
     }
@@ -155,13 +218,30 @@ export function LanSettingsCard() {
           <Icon name="globe" size={20} />
         </span>
         <div>
-          <h2>{t("settings.lanTitle")}</h2>
-          <p>{t("settings.lanBody")}</p>
+          <h2>{t(isWindows ? "settings.lanAuthorityTitle" : "settings.lanClientTitle")}</h2>
+          <p>{t(isWindows ? "settings.lanAuthorityBody" : "settings.lanClientBody")}</p>
         </div>
-        <span className={`status-badge${server ? " status-badge--primary" : ""}`}>
-          {server ? t("settings.lanRunning") : t("settings.lanNotRunning")}
+        <span className={`status-badge${isWindows && server ? " status-badge--primary" : ""}`}>
+          {isWindows
+            ? server ? t("settings.lanRunning") : t("settings.lanNotRunning")
+            : t("settings.lanAuthority")}
         </span>
       </div>
+
+      {autoSync && <div>
+        <label className="field field--checkbox">
+          <input type="checkbox" checked={autoSync.enabled} disabled={busy} onChange={(event) => {
+            const enabled = event.target.checked;
+            void run(async () => { await api.setAndroidLanAutoSync(enabled); setAutoSync(await api.androidLanAutoStatus()); });
+          }} />
+          <span>{t("settings.lanAuto")}</span>
+        </label>
+        <p className="rail-muted">{t("settings.lanAutoHelp")}</p>
+        {autoSync.lastAttempt && <p className="rail-muted">{t("settings.lanAutoLast", {
+          time: formatTime(autoSync.lastAttempt),
+          result: t(autoSync.lastResult === "success" ? "settings.lanAutoSuccess" : autoSync.lastResult === "conflicts" ? "settings.lanAutoConflicts" : "settings.lanAutoPartial"),
+        })}</p>}
+      </div>}
 
       <div className="lan-device-row">
         <label className="field">
@@ -183,114 +263,135 @@ export function LanSettingsCard() {
         <span className="rail-muted">{identity?.id.slice(0, 8)}</span>
       </div>
 
-      <div className="lan-server-panel">
-        {server ? (
-          <>
-            <div className="lan-server-grid">
-              <div>
-                <span>{t("settings.lanAddresses")}</span>
-                <strong>{server.addresses.join(", ")}</strong>
+      {isWindows && (
+        <div className="lan-server-panel">
+          {server ? (
+            <>
+              <div className="lan-server-grid">
+                <div>
+                  <span>{t("settings.lanAddresses")}</span>
+                  <strong>{server.addresses.join(", ")}</strong>
+                </div>
+                <div>
+                  <span>{t("settings.lanPort")}</span>
+                  <strong>{server.port}</strong>
+                </div>
+                <div>
+                  <span>{t("settings.lanFingerprint")}</span>
+                  <code className="lan-fingerprint">{server.fingerprint}</code>
+                </div>
               </div>
-              <div>
-                <span>{t("settings.lanPort")}</span>
-                <strong>{server.port}</strong>
+              {server.pairingCode ? (
+                <div className="lan-pairing-code">
+                  <span>{t("settings.lanPairingCode")}</span>
+                  <strong>{server.pairingCode}</strong>
+                  <small>{t("settings.lanCodeHint", { time: formatTime(server.expiresAt) })}</small>
+                  <small>{t("settings.lanCodeMultiHint")}</small>
+                </div>
+              ) : (
+                <p className="rail-muted">{t("settings.lanCodeUsed")}</p>
+              )}
+              <div className="mail-retention-actions">
+                <button className="btn btn--tonal btn--compact" type="button" onClick={() => void refreshCode()} disabled={busy}>
+                  {t("settings.lanRefreshCode")}
+                </button>
+                <button className="btn btn--text btn--compact" type="button" onClick={() => void stop()} disabled={busy}>
+                  {t("settings.lanStop")}
+                </button>
               </div>
-              <div>
-                <span>{t("settings.lanFingerprint")}</span>
-                <code className="lan-fingerprint">{server.fingerprint}</code>
-              </div>
-            </div>
-            {server.pairingCode ? (
-              <div className="lan-pairing-code">
-                <span>{t("settings.lanPairingCode")}</span>
-                <strong>{server.pairingCode}</strong>
-                <small>{t("settings.lanCodeHint", { time: formatTime(server.expiresAt) })}</small>
-              </div>
-            ) : (
-              <p className="rail-muted">{t("settings.lanCodeUsed")}</p>
-            )}
-            <button className="btn btn--text btn--compact" type="button" onClick={() => void stop()} disabled={busy}>
-              {t("settings.lanStop")}
+            </>
+          ) : (
+            <button className="btn btn--filled" type="button" onClick={() => void start()} disabled={busy}>
+              <Icon name="shield" size={17} />
+              {t("settings.lanStart")}
             </button>
-          </>
-        ) : (
-          <button className="btn btn--filled" type="button" onClick={() => void start()} disabled={busy}>
-            <Icon name="shield" size={17} />
-            {t("settings.lanStart")}
+          )}
+        </div>
+      )}
+
+      {isAndroid && (
+        <div className="lan-discovery">
+          <button className="btn btn--tonal btn--compact" type="button" onClick={() => void discover()} disabled={discovering}>
+            <Icon name="globe" size={15} />
+            {discovering ? t("settings.lanDiscovering") : t("settings.lanDiscover")}
           </button>
-        )}
-      </div>
+          {discovered.length > 0 && (
+            <div className="lan-discovery-list">
+              {discovered.map((peer) => (
+                <button
+                  key={peer.deviceId}
+                  type="button"
+                  className="lan-discovery-row"
+                  onClick={() => useDiscovered(peer)}
+                >
+                  <Icon name="monitor" size={16} />
+                  <span>
+                    <strong>{peer.deviceName}</strong>
+                    <small>
+                      {peer.address}:{peer.port}
+                    </small>
+                  </span>
+                  <span className="status-badge">{t("settings.lanUse")}</span>
+                </button>
+              ))}
+            </div>
+          )}
+          {!discovering && discovered.length === 0 && (
+            <span className="rail-muted">{t("settings.lanNoDiscovered")}</span>
+          )}
+        </div>
+      )}
 
-      <div className="lan-discovery">
-        <button className="btn btn--tonal btn--compact" type="button" onClick={() => void discover()} disabled={discovering}>
-          <Icon name="globe" size={15} />
-          {discovering ? t("settings.lanDiscovering") : t("settings.lanDiscover")}
-        </button>
-        {discovered.length > 0 && (
-          <div className="lan-discovery-list">
-            {discovered.map((peer) => (
-              <button
-                key={peer.deviceId}
-                type="button"
-                className="lan-discovery-row"
-                onClick={() => useDiscovered(peer)}
-              >
-                <Icon name="monitor" size={16} />
-                <span>
-                  <strong>{peer.deviceName}</strong>
-                  <small>
-                    {peer.address}:{peer.port}
-                  </small>
-                </span>
-                <span className="status-badge">{t("settings.lanUse")}</span>
-              </button>
-            ))}
-          </div>
-        )}
-        {!discovering && discovered.length === 0 && (
-          <span className="rail-muted">{t("settings.lanNoDiscovered")}</span>
-        )}
-      </div>
+      {isAndroid && (
+        <div className="lan-pair-form">
+          <label className="field">
+            <span>{t("settings.lanPeerAddress")}</span>
+            <input
+              value={address}
+              onChange={(event) => { setAddress(event.target.value); setFingerprintVerified(false); }}
+              placeholder="192.168.1.20"
+            />
+          </label>
+          <label className="field field--narrow">
+            <span>{t("settings.lanPort")}</span>
+            <input value={port} onChange={(event) => { setPort(event.target.value); setFingerprintVerified(false); }} inputMode="numeric" />
+          </label>
+          <label className="field field--narrow">
+            <span>{t("settings.lanPairingCode")}</span>
+            <input value={code} onChange={(event) => setCode(event.target.value)} maxLength={6} inputMode="numeric" />
+          </label>
+          <label className="field">
+            <span>{t("settings.lanFingerprint")}</span>
+            <input
+              value={fingerprint}
+              onChange={(event) => { setFingerprint(event.target.value); setFingerprintVerified(false); }}
+              placeholder={t("settings.lanFingerprintPlaceholder")}
+              spellCheck={false}
+            />
+          </label>
+          <label className="field field--checkbox">
+            <input type="checkbox" checked={fingerprintVerified} onChange={(event) => setFingerprintVerified(event.target.checked)} />
+            <span>{t("settings.lanVerifyFingerprint")}</span>
+          </label>
+          <button
+            className="btn btn--tonal"
+            type="button"
+            onClick={() => void pair()}
+            disabled={busy || !address.trim() || code.trim().length !== 6 || !fingerprint.trim() || !fingerprintVerified}
+          >
+            {t("settings.lanPair")}
+          </button>
+        </div>
+      )}
 
-      <div className="lan-pair-form">
-        <label className="field">
-          <span>{t("settings.lanPeerAddress")}</span>
-          <input
-            value={address}
-            onChange={(event) => setAddress(event.target.value)}
-            placeholder="192.168.1.20"
-          />
-        </label>
-        <label className="field field--narrow">
-          <span>{t("settings.lanPort")}</span>
-          <input value={port} onChange={(event) => setPort(event.target.value)} inputMode="numeric" />
-        </label>
-        <label className="field field--narrow">
-          <span>{t("settings.lanPairingCode")}</span>
-          <input value={code} onChange={(event) => setCode(event.target.value)} maxLength={6} inputMode="numeric" />
-        </label>
-        <label className="field">
-          <span>{t("settings.lanFingerprint")}</span>
-          <input
-            value={fingerprint}
-            onChange={(event) => setFingerprint(event.target.value)}
-            placeholder={t("settings.lanFingerprintPlaceholder")}
-            spellCheck={false}
-          />
-        </label>
-        <button
-          className="btn btn--tonal"
-          type="button"
-          onClick={() => void pair()}
-          disabled={busy || !address.trim() || code.trim().length !== 6 || !fingerprint.trim()}
-        >
-          {t("settings.lanPair")}
-        </button>
-      </div>
-
+      <h3 className="settings-subheading">
+        {isWindows ? t("settings.lanClients") : t("settings.lanAuthority")}
+      </h3>
       <div className="lan-peer-list">
         {peers.length === 0 ? (
-          <p className="rail-muted">{t("settings.lanNoPeers")}</p>
+          <p className="rail-muted">
+            {isWindows ? t("settings.lanNoPeers") : t("settings.lanNoAuthority")}
+          </p>
         ) : (
           peers.map((peer) => (
             <div key={peer.id} className="lan-peer-row">
@@ -304,14 +405,16 @@ export function LanSettingsCard() {
                     : t("settings.lanNeverSynced")}
                 </p>
               </div>
-              <button
-                className="btn btn--tonal btn--compact"
-                type="button"
-                onClick={() => void sync(peer)}
-                disabled={syncingPeer !== null}
-              >
-                {syncingPeer === peer.id ? t("settings.lanSyncing") : t("settings.lanSync")}
-              </button>
+              {isAndroid && (
+                <button
+                  className="btn btn--tonal btn--compact"
+                  type="button"
+                  onClick={() => void sync(peer)}
+                  disabled={syncingPeer !== null}
+                >
+                  {syncingPeer === peer.id ? t("settings.lanSyncing") : t("settings.lanSync")}
+                </button>
+              )}
               <button
                 className="icon-button icon-button--small"
                 type="button"
@@ -326,6 +429,22 @@ export function LanSettingsCard() {
       </div>
 
       {notice && <p className="form-success">{notice}</p>}
+      {pendingIssues.length > 0 && (
+        <div className="form-error" role="status">
+          <p>{t("settings.lanPendingIssues")}</p>
+          <ul>{pendingIssues.map((issue, index) => <li key={index}>{issue}</li>)}</ul>
+          <button type="button" className="btn btn--tonal btn--compact" onClick={() => {
+            void api.clearSyncConflicts(pendingIssues).then(setPendingIssues).catch((cause) => setError(errorMessage(cause)));
+          }}>{t("settings.lanAcknowledgeIssues")}</button>
+        </div>
+      )}
+      {syncIssues && (
+        <div className="form-error" role="status">
+          <p>{t("settings.lanSyncIssues")}</p>
+          {syncIssues.local.length > 0 && <><strong>{t("settings.lanLocalIssues")}</strong><ul>{syncIssues.local.map((issue, index) => <li key={index}>{issue}</li>)}</ul></>}
+          {syncIssues.remote.length > 0 && <><strong>{t("settings.lanRemoteIssues")}</strong><ul>{syncIssues.remote.map((issue, index) => <li key={index}>{issue}</li>)}</ul></>}
+        </div>
+      )}
       {error && (
         <p className="form-error" role="alert">
           {error}

@@ -1,5 +1,9 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { createPortal } from "react-dom";
 import { Icon } from "./Icon";
+import { M3DateTimePicker } from "./M3DateTimePicker";
+import { M3Select } from "./M3Select";
+import { useDialogLock } from "../hooks/useDialogLock";
 import { usePreferences } from "../i18n";
 import { api, errorMessage } from "../services/tauri";
 import type { CalendarEvent } from "../types";
@@ -31,7 +35,7 @@ function localOffset(date: Date): string {
 
 function toRfc3339(input: string, endOfDay: boolean): string {
   const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(input);
-  const date = new Date(dateOnly ? `${input}T00:00:00` : input);
+  const date = new Date(dateOnly ? `${input}T${endOfDay ? "23:59:59" : "00:00:00"}` : input);
   if (Number.isNaN(date.getTime())) throw new Error("Invalid date");
   const datePart = `${date.getFullYear()}-${`${date.getMonth() + 1}`.padStart(2, "0")}-${`${date.getDate()}`.padStart(2, "0")}`;
   const timePart = dateOnly
@@ -51,6 +55,7 @@ export function EventDialog({
   onSaved,
 }: EventDialogProps) {
   const { t } = usePreferences();
+  useDialogLock(open);
   const initialStart = initialDate ?? new Date();
   const [title, setTitle] = useState("");
   const [eventType, setEventType] = useState("personal");
@@ -129,7 +134,7 @@ export function EventDialog({
     }
   };
 
-  return (
+  return createPortal(
     <div
       className="dialog-backdrop"
       role="presentation"
@@ -138,7 +143,7 @@ export function EventDialog({
       }}
     >
       <section
-        className="dialog"
+        className="dialog dialog--calendar"
         role="dialog"
         aria-modal="true"
         aria-labelledby="event-dialog-title"
@@ -177,12 +182,17 @@ export function EventDialog({
           <div className="field-row">
             <label className="field">
               <span>{t("calendar.eventType")}</span>
-              <select value={eventType} onChange={(inputEvent) => setEventType(inputEvent.target.value)}>
-                <option value="personal">{t("calendar.typePersonal")}</option>
-                <option value="course">{t("calendar.typeCourse")}</option>
-                <option value="deadline">{t("calendar.typeDeadline")}</option>
-                <option value="exam">{t("calendar.typeExam")}</option>
-              </select>
+              <M3Select
+                value={eventType}
+                onChange={setEventType}
+                aria-label={t("calendar.eventType")}
+                options={[
+                  { value: "personal", label: t("calendar.typePersonal") },
+                  { value: "course", label: t("calendar.typeCourse") },
+                  { value: "deadline", label: t("calendar.typeDeadline") },
+                  { value: "exam", label: t("calendar.typeExam") },
+                ]}
+              />
             </label>
             <label className="field field--checkbox">
               <span>{t("calendar.allDay")}</span>
@@ -197,24 +207,22 @@ export function EventDialog({
           <div className="field-row">
             <label className="field">
               <span>{t("calendar.start")}</span>
-              <input
-                type={allDay ? "date" : "datetime-local"}
+              <M3DateTimePicker
+                mode={allDay ? "date" : "datetime-local"}
                 value={allDay ? start.slice(0, 10) : start}
-                onChange={(inputEvent) =>
-                  setStart(allDay ? `${inputEvent.target.value}T00:00` : inputEvent.target.value)
-                }
+                onChange={(next) => setStart(allDay ? `${next}T00:00` : next)}
                 required
+                aria-label={t("calendar.start")}
               />
             </label>
             <label className="field">
               <span>{t("calendar.end")}</span>
-              <input
-                type={allDay ? "date" : "datetime-local"}
+              <M3DateTimePicker
+                mode={allDay ? "date" : "datetime-local"}
                 value={allDay ? end.slice(0, 10) : end}
-                onChange={(inputEvent) =>
-                  setEnd(allDay ? `${inputEvent.target.value}T23:59` : inputEvent.target.value)
-                }
+                onChange={(next) => setEnd(allDay ? `${next}T23:59` : next)}
                 required
+                aria-label={t("calendar.end")}
               />
             </label>
           </div>
@@ -259,6 +267,7 @@ export function EventDialog({
           </footer>
         </form>
       </section>
-    </div>
+    </div>,
+    document.body,
   );
 }

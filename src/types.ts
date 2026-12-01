@@ -1,5 +1,6 @@
 export type Language = "zh" | "en";
 export type ThemeMode = "light" | "dark" | "system";
+export type AccentColor = "indigo" | "ocean" | "teal" | "emerald" | "amber" | "coral" | "rose" | "plum";
 export type PageId = "calendar" | "courses" | "semesters" | "canvas" | "ai" | "settings";
 
 export interface Semester {
@@ -25,6 +26,7 @@ export interface CalendarEvent {
   completed: boolean;
   location?: string | null;
   description?: string | null;
+  url?: string | null;
   source?: CalendarEventSource;
   canvasDeadlineId?: string | null;
   courseId?: string | null;
@@ -85,6 +87,8 @@ export interface SemesterDate {
   endDate: string;
   title: string;
   notes?: string | null;
+  teachingWeek?: number | null;
+  weekday?: number | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -142,6 +146,13 @@ export interface LanSyncResult {
   peerId: string;
   syncedAt: string;
   summary: {
+    inserted: number;
+    updated: number;
+    skipped: number;
+    deleted: number;
+    conflicts: string[];
+  };
+  remoteSummary: {
     inserted: number;
     updated: number;
     skipped: number;
@@ -208,24 +219,40 @@ export interface MailRetention {
   rawAiRetentionDays: number;
   automaticCleanup: boolean;
   lastCleanupAt?: string | null;
+  nextCleanupAt?: string | null;
 }
 
 export interface MailCacheStats {
   cachedEmails: number;
   lastSyncAt?: string | null;
   lastCleanupAt?: string | null;
+  nextCleanupAt?: string | null;
 }
 
 export interface AiConfig {
   baseUrl: string;
   model: string;
   hasApiKey: boolean;
+  classificationRules: string;
+  temperature: number;
+  timeoutSeconds: number;
+  maxRetries: number;
+  autoClassifyEmail: boolean;
+  filePurpose: string;
+  multimodalModel: boolean;
 }
 
 export interface SetAiConfigInput {
   baseUrl: string;
   model: string;
   apiKey?: string | null;
+  classificationRules?: string;
+  temperature?: number;
+  timeoutSeconds?: number;
+  maxRetries?: number;
+  autoClassifyEmail?: boolean;
+  filePurpose?: string;
+  multimodalModel?: boolean;
 }
 
 export interface ActivitySuggestion {
@@ -242,6 +269,7 @@ export interface ActivitySuggestion {
   createdAt: string;
   reviewedAt?: string | null;
   eventId?: string | null;
+  bilingualJson?: string | null;
 }
 
 export interface AnalyzeTextInput {
@@ -252,6 +280,26 @@ export interface AnalyzeTextInput {
 export interface AiAnalysisResult {
   runId: string;
   suggestions: ActivitySuggestion[];
+  classification: AiClassification;
+  cached?: boolean;
+}
+
+export interface AiClassification {
+  id: string;
+  sourceKind: "text" | "email";
+  sourceRef?: string | null;
+  importance: "high" | "medium" | "low";
+  reasonZh: string;
+  reasonEn: string;
+  createdAt: string;
+}
+
+export interface SyncedAiResult {
+  id: string; kind: "activity" | "classification";
+  titleZh: string; titleEn: string; descriptionZh: string; descriptionEn: string;
+  locationZh: string; locationEn: string; importance: "high" | "medium" | "low";
+  status: "pending" | "accepted" | "rejected" | "classified";
+  startAt: string | null; endAt: string | null; updatedAt: string;
 }
 
 export interface AiRun {
@@ -273,6 +321,7 @@ export interface CachedMailSummary {
   from: string;
   receivedAt?: string | null;
   hasBody: boolean;
+  fetchStatus?: string | null;
 }
 
 export interface AiCleanupSummary {
@@ -415,6 +464,43 @@ export interface ImportSummary {
   warnings: string[];
 }
 
+export type WidgetTodoMode = "auto" | "manual" | "hybrid";
+export type WidgetLayer = "desktop" | "normal" | "top";
+export type WidgetCorner = "top-left" | "top-right" | "bottom-left" | "bottom-right";
+
+export interface WidgetOptions {
+  alwaysOnTop: boolean;
+  layer: WidgetLayer;
+  locked: boolean;
+  compact: boolean;
+  autoHideFullscreen: boolean;
+}
+
+export interface WidgetMonitorInfo {
+  index: number;
+  name: string;
+  width: number;
+  height: number;
+  scaleFactor: number;
+  isPrimary: boolean;
+  isCurrent: boolean;
+}
+
+export interface WidgetTodoConfig {
+  mode: WidgetTodoMode;
+  autoDays: number;
+  pinnedIds: string[];
+  syncContent: boolean;
+}
+
+export interface CreateTodoInput {
+  title: string;
+  courseName?: string | null;
+  dueAt?: string | null;
+  plannedAt?: string | null;
+  description?: string | null;
+}
+
 export interface CanvasDeadline {
   id: string;
   canvasUid: string;
@@ -426,7 +512,13 @@ export interface CanvasDeadline {
   allDay: boolean;
   cancelled: boolean;
   timezone?: string | null;
+  dueOverrideAt?: string | null;
+  plannedAt?: string | null;
   lastSyncedAt: string;
+  removed?: boolean;
+  autoCompleted?: boolean;
+  isManual?: boolean;
+  url?: string | null;
 }
 
 export interface CanvasIcsEvent {
@@ -435,6 +527,7 @@ export interface CanvasIcsEvent {
   courseName?: string | null;
   dueAt?: string | null;
   description?: string | null;
+  url?: string | null;
   allDay: boolean;
   timezone?: string | null;
   cancelled: boolean;

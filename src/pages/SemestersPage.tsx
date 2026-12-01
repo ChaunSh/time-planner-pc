@@ -63,12 +63,8 @@ export function SemestersPage({
 
   return (
     <section className="page-section">
-      <div className="section-toolbar">
-        <div>
-          <span className="section-kicker">{t("nav.semesters")}</span>
-          <h2>{t("semesters.title")}</h2>
-          <p className="section-subtitle">{t("semesters.subtitle")}</p>
-        </div>
+      <div className="section-toolbar section-toolbar--compact">
+        <p className="section-context">{t("semesters.count", { count: semesters.length })}</p>
         <button className="btn btn--filled" type="button" onClick={onCreate}>
           <Icon name="plus" size={18} />
           {t("semesters.add")}

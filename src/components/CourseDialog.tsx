@@ -1,5 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { createPortal } from "react-dom";
 import { Icon } from "./Icon";
+import { M3ColorPicker } from "./M3ColorPicker";
+import { M3DateTimePicker } from "./M3DateTimePicker";
+import { M3NumberInput } from "./M3NumberInput";
+import { M3Select } from "./M3Select";
+import { useDialogLock } from "../hooks/useDialogLock";
 import { usePreferences } from "../i18n";
 import { api, errorMessage } from "../services/tauri";
 import type { Course, CourseSessionInput, CourseWriteInput } from "../types";
@@ -37,6 +43,7 @@ function weekMode(value: string | null | undefined): "all" | "odd" | "even" | "c
 
 export function CourseDialog({ open, semesterId, course, onClose, onSaved }: CourseDialogProps) {
   const { t } = usePreferences();
+  useDialogLock(open);
   const inputRef = useRef<HTMLInputElement>(null);
   const [code, setCode] = useState("");
   const [name, setName] = useState("");
@@ -146,7 +153,7 @@ export function CourseDialog({ open, semesterId, course, onClose, onSaved }: Cou
     }
   };
 
-  return (
+  return createPortal(
     <div
       className="dialog-backdrop"
       role="presentation"
@@ -154,7 +161,7 @@ export function CourseDialog({ open, semesterId, course, onClose, onSaved }: Cou
         if (event.target === event.currentTarget && !busy) onClose();
       }}
     >
-      <section className="dialog dialog--wide" role="dialog" aria-modal="true" aria-labelledby="course-dialog-title">
+      <section className="dialog dialog--wide dialog--course" role="dialog" aria-modal="true" aria-labelledby="course-dialog-title">
         <header className="dialog__header">
           <div>
             <span className="dialog__icon dialog__icon--secondary">
@@ -198,13 +205,12 @@ export function CourseDialog({ open, semesterId, course, onClose, onSaved }: Cou
             </label>
             <label className="field">
               <span>{t("courses.fieldCredits")}</span>
-              <input
-                type="number"
-                min="0"
-                max="30"
-                step="0.5"
+              <M3NumberInput
+                min={0}
+                max={30}
+                step={0.5}
                 value={credits}
-                onChange={(event) => setCredits(event.target.value)}
+                onValueChange={setCredits}
               />
             </label>
           </div>
@@ -219,7 +225,11 @@ export function CourseDialog({ open, semesterId, course, onClose, onSaved }: Cou
             </label>
             <label className="field field--color">
               <span>{t("courses.fieldColor")}</span>
-              <input type="color" value={color} onChange={(event) => setColor(event.target.value)} />
+              <M3ColorPicker
+                value={color}
+                onChange={setColor}
+                aria-label={t("courses.fieldColor")}
+              />
             </label>
           </div>
           <label className="field">
@@ -243,35 +253,36 @@ export function CourseDialog({ open, semesterId, course, onClose, onSaved }: Cou
               <div key={session.key} className="course-session-editor__row">
                 <label className="field field--narrow">
                   <span>{t("courses.weekday")}</span>
-                  <select
-                    value={session.weekday}
-                    onChange={(event) => updateSession(session.key, { weekday: Number(event.target.value) })}
-                  >
-                    {[1, 2, 3, 4, 5, 6, 7].map((weekday) => (
-                      <option key={weekday} value={weekday}>
-                        {new Intl.DateTimeFormat(undefined, { weekday: "short" }).format(
-                          new Date(2026, 8, 6 + weekday),
-                        )}
-                      </option>
-                    ))}
-                  </select>
+                  <M3Select
+                    value={String(session.weekday)}
+                    onChange={(next) => updateSession(session.key, { weekday: Number(next) })}
+                    aria-label={t("courses.weekday")}
+                    options={[1, 2, 3, 4, 5, 6, 7].map((weekday) => ({
+                      value: String(weekday),
+                      label: new Intl.DateTimeFormat(undefined, { weekday: "short" }).format(
+                        new Date(2026, 8, 6 + weekday),
+                      ),
+                    }))}
+                  />
                 </label>
                 <label className="field field--narrow">
                   <span>{t("courses.startTime")}</span>
-                  <input
-                    type="time"
+                  <M3DateTimePicker
+                    mode="time"
                     value={session.startTime}
-                    onChange={(event) => updateSession(session.key, { startTime: event.target.value })}
+                    onChange={(next) => updateSession(session.key, { startTime: next })}
                     required
+                    aria-label={t("courses.startTime")}
                   />
                 </label>
                 <label className="field field--narrow">
                   <span>{t("courses.endTime")}</span>
-                  <input
-                    type="time"
+                  <M3DateTimePicker
+                    mode="time"
                     value={session.endTime}
-                    onChange={(event) => updateSession(session.key, { endTime: event.target.value })}
+                    onChange={(next) => updateSession(session.key, { endTime: next })}
                     required
+                    aria-label={t("courses.endTime")}
                   />
                 </label>
                 <label className="field">
@@ -284,26 +295,29 @@ export function CourseDialog({ open, semesterId, course, onClose, onSaved }: Cou
                 </label>
                 <label className="field field--narrow">
                   <span>{t("courses.firstDate")}</span>
-                  <input
-                    type="date"
+                  <M3DateTimePicker
+                    mode="date"
                     value={session.firstDate ?? ""}
-                    onChange={(event) => updateSession(session.key, { firstDate: event.target.value })}
+                    onChange={(next) => updateSession(session.key, { firstDate: next })}
+                    aria-label={t("courses.firstDate")}
                   />
                 </label>
                 <label className="field field--narrow">
                   <span>{t("courses.lastDate")}</span>
-                  <input
-                    type="date"
+                  <M3DateTimePicker
+                    mode="date"
                     value={session.lastDate ?? ""}
-                    onChange={(event) => updateSession(session.key, { lastDate: event.target.value })}
+                    onChange={(next) => updateSession(session.key, { lastDate: next })}
+                    aria-label={t("courses.lastDate")}
                   />
                 </label>
                 <label className="field field--narrow">
                   <span>{t("courses.teachingWeeks")}</span>
-                  <select
+                  <M3Select
                     value={weekMode(session.teachingWeeks)}
-                    onChange={(event) => {
-                      const mode = event.target.value as "all" | "odd" | "even" | "custom";
+                    aria-label={t("courses.teachingWeeks")}
+                    onChange={(next) => {
+                      const mode = next as "all" | "odd" | "even" | "custom";
                       updateSession(session.key, {
                         teachingWeeks:
                           mode === "custom"
@@ -313,12 +327,13 @@ export function CourseDialog({ open, semesterId, course, onClose, onSaved }: Cou
                             : mode,
                       });
                     }}
-                  >
-                    <option value="all">{t("courses.weeksAll")}</option>
-                    <option value="odd">{t("courses.weeksOdd")}</option>
-                    <option value="even">{t("courses.weeksEven")}</option>
-                    <option value="custom">{t("courses.weeksCustom")}</option>
-                  </select>
+                    options={[
+                      { value: "all", label: t("courses.weeksAll") },
+                      { value: "odd", label: t("courses.weeksOdd") },
+                      { value: "even", label: t("courses.weeksEven") },
+                      { value: "custom", label: t("courses.weeksCustom") },
+                    ]}
+                  />
                 </label>
                 {weekMode(session.teachingWeeks) === "custom" && (
                   <label className="field field--narrow">
@@ -364,6 +379,7 @@ export function CourseDialog({ open, semesterId, course, onClose, onSaved }: Cou
           </footer>
         </form>
       </section>
-    </div>
+    </div>,
+    document.body,
   );
 }

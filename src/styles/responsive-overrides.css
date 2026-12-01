@@ -1,0 +1,43 @@
+@media (max-width: 900px) {
+  .calendar-toolbar__actions {
+    width: 100%;
+  }
+
+  .calendar-toolbar__actions .view-switch {
+    flex: 1;
+  }
+
+  .month-cell {
+    min-height: 78px;
+  }
+
+  .month-cell__events {
+    display: none;
+  }
+
+  .month-calendar:not(.month-calendar--mobile) .month-grid {
+    gap: 2px;
+  }
+
+  
+}
+
+@media (max-width: 900px) {
+  .courses-scroll {
+    padding-bottom: 108px;
+  }
+}
+
+@media (max-width: 720px) {
+  
+
+  .calendar-hero {
+    padding-right: 24px;
+  }
+
+  .month-calendar--mobile .month-weekdays {
+    width: calc(100% + 20px);
+    margin: 0 -10px;
+    padding: 10px 10px 7px;
+  }
+}

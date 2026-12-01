@@ -1,63 +1,47 @@
+using System.Collections.Concurrent;
 using System.IO.Pipes;
+using System.Security.Cryptography;
+using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using MailKit;
-using MailKit.Net.Imap;
-using MailKit.Security;
-using Microsoft.Identity.Client;
-using MimeKit;
+using System.Text.RegularExpressions;
 
 [assembly: System.Runtime.Versioning.SupportedOSPlatform("windows")]
 
 namespace CoursePlanner.MailService;
 
-internal sealed class MailSettings
-{
-    public string ClientId { get; set; } = "";
-    public string Tenant { get; set; } = "";
-    public string RedirectUri { get; set; } = "http://localhost:53682/";
-    public int EmailRetentionDays { get; set; } = 30;
-    public int RawAiRetentionDays { get; set; } = 30;
-    public bool AutomaticCleanup { get; set; } = true;
-    public int SyncIntervalMinutes { get; set; } = 15;
-}
-
 internal static class Program
 {
     private const int ProtocolVersion = 1;
     private const string ServiceVersion = "0.2.0";
-    private static readonly JsonSerializerOptions JsonOptions = new()
+    private const int MaxRequestChars = 1_048_576;
+    private const int MaxConcurrentClients = 32;
+    private const int PipeBufferBytes = 64 * 1024;
+
+    private static readonly Regex ValidPipeNamePattern = new(@"^[A-Za-z0-9._-]{1,128}$", RegexOptions.Compiled);
+    private static readonly HashSet<string> ReservedDeviceNames = new(StringComparer.OrdinalIgnoreCase)
     {
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        WriteIndented = false,
+        "CON", "PRN", "AUX", "NUL",
+        "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+        "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
     };
+
     private static readonly string SettingsDirectory = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "CoursePlannerMail");
-    private static readonly string SettingsPath = Path.Combine(SettingsDirectory, "settings.json");
+    private static readonly SettingsStore Settings = new(SettingsDirectory);
     private static readonly EmailStore Store = new(Path.Combine(SettingsDirectory, "mail.db"));
-    private static string PipeName = "courseplanner-mail-v1";
-    private static readonly string[] MailScopes =
-    {
-        "https://outlook.office.com/IMAP.AccessAsUser.All",
-        "offline_access",
-    };
-    private static readonly object AuthSync = new();
-    private static readonly SemaphoreSlim SyncGate = new(1, 1);
-    private static CancellationTokenSource? BackgroundCts;
-    private static DateTimeOffset? NextSyncAt;
-    private static bool SyncInProgress;
-    private static bool AuthInProgress;
-    private static string? PendingUserCode;
-    private static string? PendingVerificationUrl;
-    private static string? PendingMessage;
-    private static string? PendingAuthError;
-    private static DateTimeOffset? PendingExpiresAt;
-    private static string? SignedInAccount;
+    private static readonly AuthService Auth = new(Settings);
+    private static readonly ImapSyncService Sync = new(Store, Settings, Auth);
+
+    private static string _pipeName = "courseplanner-mail-v1";
+    private static CancellationTokenSource? _backgroundCts;
 
     private static async Task<int> Main(string[] args)
     {
+        // MailKit needs legacy code pages for GBK/GB2312/Big5 subjects and bodies.
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
         var pipeName = "courseplanner-mail-v1";
         for (var index = 0; index < args.Length - 1; index++)
         {
@@ -66,45 +50,139 @@ internal static class Program
                 pipeName = args[index + 1];
             }
         }
+        if (!ValidPipeNamePattern.IsMatch(pipeName))
+        {
+            Console.Error.WriteLine("Invalid --pipe argument");
+            return 2;
+        }
+
+        // A named kernel object survives for the lifetime of this process and
+        // prevents two app instances from starting separate workers for one pipe.
+        var identity = WindowsIdentity.GetCurrent().User?.Value ?? Environment.UserName;
+        var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity + "\n" + pipeName)));
+        using var instance = new Mutex(false, "Local\\CoursePlannerMail-" + key, out var created);
+        if (!created) return 0;
 
         Directory.CreateDirectory(SettingsDirectory);
         Store.Initialize();
-        BackgroundCts = new CancellationTokenSource();
-        _ = BackgroundLoopAsync(BackgroundCts.Token);
-        PipeName = pipeName;
+        Store.RepairSubjects();
+        EmailPdfRenderer.CleanupTempDirectory();
+
+        _backgroundCts = new CancellationTokenSource();
+        var backgroundTask = Sync.BackgroundLoopAsync(_backgroundCts.Token);
+        _pipeName = pipeName;
         Console.Error.WriteLine($"Course Planner mail service v{ServiceVersion} listening on {pipeName}");
-        while (true)
+
+        using var shutdown = new CancellationTokenSource();
+        using var clientSlots = new SemaphoreSlim(MaxConcurrentClients, MaxConcurrentClients);
+        var clients = new ConcurrentDictionary<int, Task>();
+        var clientNumber = 0;
+        try
         {
-            using var server = new NamedPipeServerStream(
-                pipeName,
-                PipeDirection.InOut,
-                1,
-                PipeTransmissionMode.Byte,
-                PipeOptions.CurrentUserOnly,
-                1 << 20,
-                1 << 20);
-            await server.WaitForConnectionAsync();
-            var shouldExit = await HandleClientAsync(server);
-            if (shouldExit)
+            while (!shutdown.IsCancellationRequested)
             {
-                break;
+                await clientSlots.WaitAsync(shutdown.Token);
+                NamedPipeServerStream server;
+                try
+                {
+                    server = new NamedPipeServerStream(
+                        pipeName,
+                        PipeDirection.InOut,
+                        MaxConcurrentClients,
+                        PipeTransmissionMode.Byte,
+                        PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly,
+                        PipeBufferBytes,
+                        PipeBufferBytes);
+                }
+                catch
+                {
+                    clientSlots.Release();
+                    throw;
+                }
+
+                try
+                {
+                    await server.WaitForConnectionAsync(shutdown.Token);
+                }
+                catch
+                {
+                    server.Dispose();
+                    clientSlots.Release();
+                    throw;
+                }
+
+                var id = Interlocked.Increment(ref clientNumber);
+                var task = Task.Run(async () =>
+                {
+                    try
+                    {
+                        using (server)
+                        {
+                            try
+                            {
+                                if (await HandleClientAsync(server, _backgroundCts.Token))
+                                {
+                                    _backgroundCts.Cancel();
+                                    shutdown.Cancel();
+                                }
+                            }
+                            catch (IOException) { }
+                            catch (OperationCanceledException) { }
+                        }
+                    }
+                    finally
+                    {
+                        clients.TryRemove(id, out _);
+                        clientSlots.Release();
+                    }
+                });
+                clients[id] = task;
             }
         }
-        BackgroundCts?.Cancel();
-        BackgroundCts?.Dispose();
+        catch (OperationCanceledException) when (shutdown.IsCancellationRequested) { }
+
+        _backgroundCts.Cancel();
+        await Task.WhenAll(clients.Values);
+        await backgroundTask;
+        await Auth.CancelPendingAuthAsync();
+        _backgroundCts.Dispose();
         Console.Error.WriteLine("Course Planner mail service stopped");
         return 0;
     }
 
-    private static async Task<bool> HandleClientAsync(Stream stream)
+    private static async Task<string?> ReadBoundedLineAsync(StreamReader reader, int maxChars, CancellationToken cancellationToken)
+    {
+        var buffer = new char[4096];
+        var builder = new StringBuilder(256);
+        while (true)
+        {
+            var read = await reader.ReadAsync(buffer.AsMemory(), cancellationToken);
+            if (read == 0) break;
+            var newlineIndex = Array.IndexOf(buffer, '\n', 0, read);
+            var take = newlineIndex >= 0 ? newlineIndex : read;
+            if (builder.Length + take > maxChars)
+            {
+                return null;
+            }
+            builder.Append(buffer, 0, take);
+            if (newlineIndex >= 0) break;
+        }
+        if (builder.Length > 0 && builder[^1] == '\r')
+        {
+            builder.Length--;
+        }
+        return builder.Length == 0 ? null : builder.ToString();
+    }
+
+    private static async Task<bool> HandleClientAsync(Stream stream, CancellationToken cancellationToken)
     {
         using var reader = new StreamReader(stream, Encoding.UTF8, false, 4096, leaveOpen: true);
         using var writer = new StreamWriter(stream, new UTF8Encoding(false), 4096, leaveOpen: true)
         {
             AutoFlush = true,
         };
-        var line = await reader.ReadLineAsync();
-        if (line is null || line.Length > 1_048_576)
+        var line = await ReadBoundedLineAsync(reader, MaxRequestChars, cancellationToken);
+        if (line is null)
         {
             await WriteErrorAsync(writer, null, "Request is missing or too large");
             return false;
@@ -115,8 +193,15 @@ internal static class Program
         {
             using var document = JsonDocument.Parse(line);
             var root = document.RootElement;
-            id = root.TryGetProperty("id", out var idValue) ? idValue.GetString() : null;
-            var method = root.TryGetProperty("method", out var methodValue)
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                await WriteErrorAsync(writer, null, "IPC request must be a JSON object");
+                return false;
+            }
+            id = root.TryGetProperty("id", out var idValue) && idValue.ValueKind == JsonValueKind.String
+                ? idValue.GetString()
+                : null;
+            var method = root.TryGetProperty("method", out var methodValue) && methodValue.ValueKind == JsonValueKind.String
                 ? methodValue.GetString()
                 : null;
             if (string.IsNullOrWhiteSpace(method))
@@ -128,82 +213,13 @@ internal static class Program
                 ? paramsValue.Clone()
                 : default;
 
-            JsonNode? result;
-            switch (method)
-            {
-                case "health":
-                    result = new JsonObject
-                    {
-                        ["status"] = "ok",
-                        ["protocolVersion"] = ProtocolVersion,
-                        ["serviceVersion"] = ServiceVersion,
-                        ["pipeName"] = PipeName,
-                    };
-                    break;
-                case "get_config":
-                    result = JsonSerializer.SerializeToNode(LoadSettings(), JsonOptions);
-                    break;
-                case "set_config":
-                    result = SetConfig(parameters);
-                    break;
-                case "auth_status":
-                    result = await AuthStatusAsync();
-                    break;
-                case "start_auth":
-                    result = await StartAuthAsync();
-                    break;
-                case "sign_out":
-                    result = await SignOutAsync();
-                    break;
-                case "sync_now":
-                    result = await SyncNowAsync();
-                    break;
-                case "get_retention":
-                    var retention = LoadSettings();
-                    result = new JsonObject
-                    {
-                        ["emailRetentionDays"] = retention.EmailRetentionDays,
-                        ["rawAiRetentionDays"] = retention.RawAiRetentionDays,
-                        ["automaticCleanup"] = retention.AutomaticCleanup,
-                        ["lastCleanupAt"] = Store.GetMeta("last_cleanup_at"),
-                    };
-                    break;
-                case "set_retention":
-                    result = SetRetention(parameters);
-                    break;
-                case "get_sync_status":
-                    result = SyncStatus();
-                    break;
-                case "set_sync_interval":
-                    result = SetSyncInterval(parameters);
-                    break;
-                case "cleanup":
-                    var cleanupSettings = LoadSettings();
-                    result = PerformCleanup(cleanupSettings);
-                    break;
-                case "cache_stats":
-                    result = new JsonObject
-                    {
-                        ["cachedEmails"] = Store.Count(),
-                        ["lastSyncAt"] = Store.GetMeta("last_sync_at"),
-                        ["lastCleanupAt"] = Store.GetMeta("last_cleanup_at"),
-                    };
-                    break;
-                case "list_cached_emails":
-                    result = ListCachedEmails(parameters);
-                    break;
-                case "read_cached_email":
-                    result = ReadCachedEmail(parameters);
-                    break;
-                case "shutdown":
-                    await WriteSuccessAsync(writer, id, new JsonObject { ["stopped"] = true });
-                    return true;
-                default:
-                    await WriteErrorAsync(writer, id, $"Unknown IPC method: {method}");
-                    return false;
-            }
+            var (shouldStop, result) = await DispatchAsync(method, parameters, cancellationToken);
             await WriteSuccessAsync(writer, id, result);
-            return false;
+            return shouldStop;
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
         }
         catch (JsonException)
         {
@@ -215,7 +231,7 @@ internal static class Program
             await WriteErrorAsync(writer, id, exception.Message);
             return false;
         }
-        catch (InvalidOperationException exception)
+        catch (MailServiceException exception)
         {
             await WriteErrorAsync(writer, id, exception.Message);
             return false;
@@ -227,63 +243,175 @@ internal static class Program
         }
     }
 
-    private static JsonNode SetConfig(JsonElement parameters)
+    private static async Task<(bool ShouldStop, JsonNode? Result)> DispatchAsync(
+        string method,
+        JsonElement parameters,
+        CancellationToken cancellationToken)
     {
-        var settings = LoadSettings();
-        var clientId = ReadString(parameters, "clientId", settings.ClientId);
-        var tenant = ReadString(parameters, "tenant", settings.Tenant);
-        var redirectUri = ReadString(parameters, "redirectUri", settings.RedirectUri);
-        if (string.IsNullOrWhiteSpace(clientId) || string.IsNullOrWhiteSpace(tenant))
+        switch (method)
         {
-            throw new ArgumentException("Client ID and tenant are required");
+            case "health":
+                return (false, new JsonObject
+                {
+                    ["status"] = "ok",
+                    ["protocolVersion"] = ProtocolVersion,
+                    ["serviceVersion"] = ServiceVersion,
+                    ["pipeName"] = _pipeName,
+                });
+            case "get_config":
+                return (false, JsonSerializer.SerializeToNode(Settings.Load(), SettingsStore.JsonOptions));
+            case "set_config":
+                return (false, SetConfig(parameters));
+            case "auth_status":
+                return (false, await Auth.GetAuthStatusAsync(Sync.GetStatusSnapshot()));
+            case "start_auth":
+                return (false, await Auth.StartAuthAsync(cancellationToken));
+            case "sign_out":
+                return (false, await Auth.SignOutAsync(
+                    op => Sync.RunUnderSyncGateAsync(op, cancellationToken),
+                    cancellationToken));
+            case "sync_now":
+                return (false, await Sync.SyncNowAsync(cancellationToken));
+            case "get_retention":
+            {
+                var retention = Settings.Load();
+                return (false, new JsonObject
+                {
+                    ["emailRetentionDays"] = retention.EmailRetentionDays,
+                    ["rawAiRetentionDays"] = retention.RawAiRetentionDays,
+                    ["automaticCleanup"] = retention.AutomaticCleanup,
+                    ["lastCleanupAt"] = Store.GetMeta("last_cleanup_at"),
+                    ["nextCleanupAt"] = NextCleanupAt(retention),
+                });
+            }
+            case "set_retention":
+                return (false, SetRetention(parameters));
+            case "get_sync_status":
+                return (false, Sync.GetSyncStatus());
+            case "set_sync_interval":
+                return (false, Sync.SetSyncInterval(ReadInt(parameters, "intervalMinutes", Settings.Load().SyncIntervalMinutes)));
+            case "cleanup":
+                return (false, await Sync.CleanupAsync(Settings.Load(), cancellationToken));
+            case "clear_cache":
+                return (false, await Sync.ClearCacheAsync(cancellationToken));
+            case "cache_stats":
+            {
+                var cacheSettings = Settings.Load();
+                return (false, new JsonObject
+                {
+                    ["cachedEmails"] = Store.Count(),
+                    ["lastSyncAt"] = Store.GetMeta("last_sync_at"),
+                    ["lastCleanupAt"] = Store.GetMeta("last_cleanup_at"),
+                    ["nextCleanupAt"] = NextCleanupAt(cacheSettings),
+                });
+            }
+            case "list_cached_emails":
+                return (false, await ListCachedEmailsAsync(parameters));
+            case "read_cached_email":
+                return (false, await ReadCachedEmailAsync(parameters));
+            case "render_email_pdf":
+                return (false, await RenderEmailPdfAsync(parameters, cancellationToken));
+            case "list_cached_attachments":
+                return (false, await ListCachedAttachmentsAsync(parameters));
+            case "read_cached_pdf_attachment":
+                return (false, await ReadCachedPdfAttachmentAsync(parameters));
+            case "shutdown":
+                return (true, new JsonObject { ["stopped"] = true });
+            default:
+                throw new ArgumentException($"Unknown IPC method: {method}");
         }
-        if (!Uri.TryCreate(redirectUri, UriKind.Absolute, out var redirect)
-            || (redirect.Scheme != "http" && redirect.Scheme != "https"))
-        {
-            throw new ArgumentException("Redirect URI must be an absolute http(s) URI");
-        }
-        settings.ClientId = clientId.Trim();
-        settings.Tenant = tenant.Trim();
-        settings.RedirectUri = redirectUri.Trim();
-        SaveSettings(settings);
-        return JsonSerializer.SerializeToNode(settings, JsonOptions)!;
     }
 
-    private static JsonNode ListCachedEmails(JsonElement parameters)
+    private static JsonNode SetConfig(JsonElement parameters)
+    {
+        var updated = Settings.Update(settings =>
+        {
+            var clientId = ReadString(parameters, "clientId", settings.ClientId);
+            var tenant = ReadString(parameters, "tenant", settings.Tenant);
+            var redirectUri = ReadString(parameters, "redirectUri", settings.RedirectUri);
+            SettingsStore.ValidateAuthConfig(clientId, tenant, redirectUri);
+            settings.ClientId = clientId.Trim();
+            settings.Tenant = tenant.Trim();
+            settings.RedirectUri = redirectUri.Trim();
+        });
+        Auth.InvalidateClient();
+        return JsonSerializer.SerializeToNode(updated, SettingsStore.JsonOptions)!;
+    }
+
+    private static JsonNode SetRetention(JsonElement parameters)
+    {
+        var updated = Settings.Update(settings =>
+        {
+            var emailDays = ReadInt(parameters, "emailRetentionDays", settings.EmailRetentionDays);
+            var rawAiDays = ReadInt(parameters, "rawAiRetentionDays", settings.RawAiRetentionDays);
+            if (emailDays is < 1 or > 3650 || rawAiDays is < 1 or > 3650)
+            {
+                throw new ArgumentException("Retention days must be between 1 and 3650");
+            }
+            settings.EmailRetentionDays = emailDays;
+            settings.RawAiRetentionDays = rawAiDays;
+            settings.AutomaticCleanup = ReadBool(parameters, "automaticCleanup", settings.AutomaticCleanup);
+        });
+        return new JsonObject
+        {
+            ["emailRetentionDays"] = updated.EmailRetentionDays,
+            ["rawAiRetentionDays"] = updated.RawAiRetentionDays,
+            ["automaticCleanup"] = updated.AutomaticCleanup,
+            ["lastCleanupAt"] = Store.GetMeta("last_cleanup_at"),
+            ["nextCleanupAt"] = NextCleanupAt(updated),
+        };
+    }
+
+    // The service checks cleanup at most once every 24 hours while running.
+    private static string? NextCleanupAt(MailSettings settings)
+    {
+        if (!settings.AutomaticCleanup) return null;
+        var last = Store.GetMeta("last_cleanup_at");
+        if (DateTimeOffset.TryParse(last, null,
+                System.Globalization.DateTimeStyles.RoundtripKind, out var parsed))
+        {
+            return parsed.AddHours(24).ToString("o");
+        }
+        return DateTimeOffset.UtcNow.ToString("o");
+    }
+
+    private static async Task<JsonNode> ListCachedEmailsAsync(JsonElement parameters)
     {
         var limit = Math.Clamp(ReadInt(parameters, "limit", 20), 1, 100);
+        var account = await Auth.CurrentAccountIdAsync();
         var emails = new JsonArray();
-        foreach (var email in Store.ListCached(limit))
+        foreach (var email in Store.ListCachedSummaries(account, limit))
         {
             emails.Add(new JsonObject
             {
-                ["uid"] = email.Uid,
+                ["uid"] = email.CacheId,
                 ["folder"] = email.Folder,
                 ["subject"] = email.Subject,
                 ["from"] = email.Sender,
                 ["receivedAt"] = email.ReceivedAt,
-                ["hasBody"] = !string.IsNullOrWhiteSpace(email.BodyText),
+                ["hasBody"] = email.HasBody,
+                ["fetchStatus"] = email.FetchStatus,
             });
         }
         return new JsonObject { ["emails"] = emails };
     }
 
-    private static JsonNode ReadCachedEmail(JsonElement parameters)
+    private static async Task<JsonNode> ReadCachedEmailAsync(JsonElement parameters)
     {
         var uid = ReadString(parameters, "uid", "");
         if (string.IsNullOrWhiteSpace(uid))
         {
             throw new ArgumentException("Cached email UID is required");
         }
-        var email = Store.GetCached(uid)
-            ?? throw new InvalidOperationException("Cached email was not found");
+        var email = Store.GetCached(await Auth.CurrentAccountIdAsync(), uid)
+            ?? throw new MailServiceException("Cached email was not found");
         if (string.IsNullOrWhiteSpace(email.BodyText))
         {
-            throw new InvalidOperationException("Cached email has no body text; sync again");
+            throw new MailServiceException("Cached email has no body text; sync again");
         }
         return new JsonObject
         {
-            ["uid"] = email.Uid,
+            ["uid"] = email.CacheId,
             ["folder"] = email.Folder,
             ["subject"] = email.Subject,
             ["from"] = email.Sender,
@@ -294,477 +422,96 @@ internal static class Program
         };
     }
 
-    private static JsonNode SetRetention(JsonElement parameters)
+    private static async Task<JsonNode> RenderEmailPdfAsync(JsonElement parameters, CancellationToken cancellationToken)
     {
-        var settings = LoadSettings();
-        settings.EmailRetentionDays = ReadInt(parameters, "emailRetentionDays", settings.EmailRetentionDays);
-        settings.RawAiRetentionDays = ReadInt(parameters, "rawAiRetentionDays", settings.RawAiRetentionDays);
-        settings.AutomaticCleanup = ReadBool(parameters, "automaticCleanup", settings.AutomaticCleanup);
-        if (settings.EmailRetentionDays is < 1 or > 3650
-            || settings.RawAiRetentionDays is < 1 or > 3650)
-        {
-            throw new ArgumentException("Retention days must be between 1 and 3650");
-        }
-        SaveSettings(settings);
+        var uid = ReadString(parameters, "uid", "");
+        if (string.IsNullOrWhiteSpace(uid))
+            throw new ArgumentException("Cached email UID is required");
+        var account = await Auth.CurrentAccountIdAsync();
+        var email = Store.GetCached(account, uid)
+            ?? throw new MailServiceException("Cached email was not found");
+        if (string.IsNullOrWhiteSpace(email.BodyText) && string.IsNullOrWhiteSpace(email.BodyHtml))
+            throw new MailServiceException("Cached email has no body; sync again");
+        var images = Store.ReadCachedImages(account, uid);
+        var pdf = await EmailPdfRenderer.RenderAsync(email, images, cancellationToken);
+        if (pdf.Length is < 5 or > 10 * 1024 * 1024)
+            throw new MailServiceException("Rendered email PDF is empty or larger than 10 MiB");
+        if (!pdf.AsSpan(0, 5).SequenceEqual("%PDF-"u8))
+            throw new MailServiceException("Rendered email PDF is invalid");
         return new JsonObject
         {
-            ["emailRetentionDays"] = settings.EmailRetentionDays,
-            ["rawAiRetentionDays"] = settings.RawAiRetentionDays,
-            ["automaticCleanup"] = settings.AutomaticCleanup,
-            ["lastCleanupAt"] = null,
+            ["pdfBase64"] = Convert.ToBase64String(pdf),
+            ["fileName"] = $"{SanitizeFileName(email.Subject)}.pdf",
         };
     }
 
-    private static IPublicClientApplication BuildMsalApp(MailSettings settings)
+    private static string SanitizeFileName(string value)
     {
-        var authority = $"https://login.microsoftonline.com/{settings.Tenant.Trim()}";
-        var app = PublicClientApplicationBuilder
-            .Create(settings.ClientId.Trim())
-            .WithAuthority(authority)
-            .WithRedirectUri(settings.RedirectUri.Trim())
-            .Build();
-        TokenCacheHelper.EnablePersistence(app.UserTokenCache);
-        return app;
+        var cleaned = new string(value
+            .Take(80)
+            .Select(c => char.IsControl(c) || c is '/' or '\\' or ':' or '*' or '?' or '"' or '<' or '>' or '|'
+                ? '_'
+                : c)
+            .ToArray()).Trim().TrimEnd('.');
+        if (string.IsNullOrWhiteSpace(cleaned) || ReservedDeviceNames.Contains(cleaned))
+        {
+            return "email";
+        }
+        return cleaned;
     }
 
-    private static async Task<JsonNode> AuthStatusAsync()
+    private static async Task<JsonNode> ListCachedAttachmentsAsync(JsonElement parameters)
     {
-        var settings = LoadSettings();
-        var configured = !string.IsNullOrWhiteSpace(settings.ClientId)
-            && !string.IsNullOrWhiteSpace(settings.Tenant);
-        if (!configured)
+        var emailId = ReadString(parameters, "uid", "");
+        if (string.IsNullOrWhiteSpace(emailId)) throw new ArgumentException("Cached mail ID is required");
+        var account = await Auth.CurrentAccountIdAsync();
+        if (Store.GetCached(account, emailId) is null) throw new MailServiceException("Cached mail was not found");
+        var list = new JsonArray();
+        foreach (var attachment in Store.ListAttachments(account, emailId))
         {
-            return new JsonObject
+            list.Add(new JsonObject
             {
-                ["configured"] = false,
-                ["authenticated"] = false,
-                ["account"] = null,
-                ["inProgress"] = false,
-                ["message"] = "Microsoft 365 client configuration is missing",
-            };
+                ["id"] = attachment.Id,
+                ["name"] = attachment.Name,
+                ["contentType"] = attachment.ContentType,
+                ["status"] = attachment.Status,
+                ["cachedBytes"] = attachment.Size,
+            });
         }
-
-        IAccount? account = null;
-        try
-        {
-            var app = BuildMsalApp(settings);
-            account = (await app.GetAccountsAsync()).FirstOrDefault();
-        }
-        catch (Exception)
-        {
-            // A malformed public client configuration is reported below without exposing details.
-        }
-
-        lock (AuthSync)
-        {
-            var authenticated = account is not null;
-            if (authenticated)
-            {
-                SignedInAccount = account!.Username;
-            }
-            return new JsonObject
-            {
-                ["configured"] = true,
-                ["authenticated"] = authenticated,
-                ["account"] = account?.Username,
-                ["inProgress"] = AuthInProgress,
-                ["userCode"] = PendingUserCode,
-                ["verificationUrl"] = PendingVerificationUrl,
-                ["expiresAt"] = PendingExpiresAt?.ToString("o"),
-                ["syncInProgress"] = SyncInProgress,
-                ["nextSyncAt"] = NextSyncAt?.ToString("o"),
-                ["syncIntervalMinutes"] = settings.SyncIntervalMinutes,
-                ["message"] = PendingAuthError
-                    ?? (AuthInProgress
-                        ? "Enter the device code in the Microsoft sign-in page"
-                        : authenticated
-                            ? "Signed in"
-                            : "Not signed in"),
-            };
-        }
+        return new JsonObject { ["attachments"] = list };
     }
 
-    private static async Task<JsonNode> StartAuthAsync()
+    private static async Task<JsonNode> ReadCachedPdfAttachmentAsync(JsonElement parameters)
     {
-        var settings = LoadSettings();
-        if (string.IsNullOrWhiteSpace(settings.ClientId) || string.IsNullOrWhiteSpace(settings.Tenant))
-        {
-            throw new ArgumentException("Microsoft 365 client configuration is missing");
-        }
-        lock (AuthSync)
-        {
-            if (AuthInProgress)
-            {
-                return new JsonObject
-                {
-                    ["started"] = true,
-                    ["inProgress"] = true,
-                    ["userCode"] = PendingUserCode,
-                    ["verificationUrl"] = PendingVerificationUrl,
-                    ["expiresAt"] = PendingExpiresAt?.ToString("o"),
-                };
-            }
-            AuthInProgress = true;
-            PendingUserCode = null;
-            PendingVerificationUrl = null;
-            PendingMessage = null;
-            PendingAuthError = null;
-            PendingExpiresAt = null;
-        }
-
-        var app = BuildMsalApp(settings);
-        var codeReady = new TaskCompletionSource<DeviceCodeResult>(TaskCreationOptions.RunContinuationsAsynchronously);
-        _ = Task.Run(async () =>
-        {
-            try
-            {
-                var result = await app.AcquireTokenWithDeviceCode(MailScopes, deviceCode =>
-                {
-                    lock (AuthSync)
-                    {
-                        PendingUserCode = deviceCode.UserCode;
-                        PendingVerificationUrl = deviceCode.VerificationUrl;
-                        PendingMessage = deviceCode.Message;
-                        PendingExpiresAt = deviceCode.ExpiresOn;
-                    }
-                    codeReady.TrySetResult(deviceCode);
-                    return Task.CompletedTask;
-                }).ExecuteAsync();
-                lock (AuthSync)
-                {
-                    SignedInAccount = result.Account.Username;
-                    PendingAuthError = null;
-                }
-            }
-            catch (Exception exception)
-            {
-                lock (AuthSync)
-                {
-                    PendingAuthError = AuthErrorText(exception);
-                }
-            }
-            finally
-            {
-                lock (AuthSync)
-                {
-                    AuthInProgress = false;
-                }
-            }
-        });
-
-        try
-        {
-            var code = await codeReady.Task.WaitAsync(TimeSpan.FromSeconds(12));
-            return new JsonObject
-            {
-                ["started"] = true,
-                ["inProgress"] = true,
-                ["userCode"] = code.UserCode,
-                ["verificationUrl"] = code.VerificationUrl,
-                ["expiresAt"] = code.ExpiresOn.ToString("o"),
-            };
-        }
-        catch (TimeoutException)
-        {
-            lock (AuthSync)
-            {
-                AuthInProgress = false;
-            }
-            throw new InvalidOperationException(
-                PendingAuthError ?? "Microsoft did not return a device code");
-        }
+        var emailId = ReadString(parameters, "uid", "");
+        var attachmentId = ReadString(parameters, "attachmentId", "");
+        if (string.IsNullOrWhiteSpace(emailId) || string.IsNullOrWhiteSpace(attachmentId))
+            throw new ArgumentException("Cached mail and attachment IDs are required");
+        var data = Store.ReadPdfAttachment(await Auth.CurrentAccountIdAsync(), emailId, attachmentId)
+            ?? throw new MailServiceException("Cached PDF attachment is unavailable");
+        return new JsonObject { ["pdfBase64"] = Convert.ToBase64String(data) };
     }
 
-    private static async Task<JsonNode> SignOutAsync()
-    {
-        var settings = LoadSettings();
-        if (!string.IsNullOrWhiteSpace(settings.ClientId) && !string.IsNullOrWhiteSpace(settings.Tenant))
-        {
-            try
-            {
-                var app = BuildMsalApp(settings);
-                foreach (var account in await app.GetAccountsAsync())
-                {
-                    await app.RemoveAsync(account);
-                }
-            }
-            catch (Exception)
-            {
-                // Clear local state even if the token cache cannot be reached.
-            }
-        }
-        lock (AuthSync)
-        {
-            SignedInAccount = null;
-            PendingUserCode = null;
-            PendingVerificationUrl = null;
-            PendingMessage = null;
-            PendingAuthError = null;
-            PendingExpiresAt = null;
-            AuthInProgress = false;
-        }
-        return new JsonObject { ["signedOut"] = true };
-    }
-
-    private static JsonNode SyncStatus()
-    {
-        var settings = LoadSettings();
-        return new JsonObject
-        {
-            ["intervalMinutes"] = settings.SyncIntervalMinutes,
-            ["lastSyncAt"] = Store.GetMeta("last_sync_at"),
-            ["nextSyncAt"] = NextSyncAt?.ToString("o"),
-            ["inProgress"] = SyncInProgress,
-            ["configured"] = !string.IsNullOrWhiteSpace(settings.ClientId)
-                && !string.IsNullOrWhiteSpace(settings.Tenant),
-        };
-    }
-
-    private static JsonNode SetSyncInterval(JsonElement parameters)
-    {
-        var settings = LoadSettings();
-        var interval = ReadInt(parameters, "intervalMinutes", settings.SyncIntervalMinutes);
-        if (interval is < 1 or > 1440)
-        {
-            throw new ArgumentException("Sync interval must be between 1 and 1440 minutes");
-        }
-        settings.SyncIntervalMinutes = interval;
-        SaveSettings(settings);
-        NextSyncAt = DateTimeOffset.UtcNow.AddMinutes(interval);
-        return SyncStatus();
-    }
-
-    private static JsonNode PerformCleanup(MailSettings settings)
-    {
-        var deletedEmails = Store.DeleteOlderThan(settings.EmailRetentionDays);
-        var cleanedAt = DateTimeOffset.UtcNow.ToString("o");
-        Store.SetMeta("last_cleanup_at", cleanedAt);
-        return new JsonObject
-        {
-            ["deletedEmails"] = deletedEmails,
-            ["deletedAttachments"] = 0,
-            ["deletedRawAiRecords"] = 0,
-            ["cleanedAt"] = cleanedAt,
-            ["remainingEmails"] = Store.Count(),
-        };
-    }
-
-    private static async Task BackgroundLoopAsync(CancellationToken token)
-    {
-        try
-        {
-            await Task.Delay(TimeSpan.FromSeconds(5), token);
-        }
-        catch (OperationCanceledException)
-        {
-            return;
-        }
-        while (!token.IsCancellationRequested)
-        {
-            var settings = LoadSettings();
-            NextSyncAt = DateTimeOffset.UtcNow.AddMinutes(settings.SyncIntervalMinutes);
-            try
-            {
-                if (!string.IsNullOrWhiteSpace(settings.ClientId)
-                    && !string.IsNullOrWhiteSpace(settings.Tenant))
-                {
-                    var app = BuildMsalApp(settings);
-                    var account = (await app.GetAccountsAsync()).FirstOrDefault();
-                    if (account is not null)
-                    {
-                        await SyncNowAsync();
-                        if (settings.AutomaticCleanup)
-                        {
-                            var lastCleanup = Store.GetMeta("last_cleanup_at");
-                            var due = string.IsNullOrWhiteSpace(lastCleanup)
-                                || !DateTimeOffset.TryParse(lastCleanup, out var parsed)
-                                || parsed < DateTimeOffset.UtcNow.AddHours(-24);
-                            if (due)
-                            {
-                                PerformCleanup(settings);
-                            }
-                        }
-                    }
-                }
-            }
-            catch (OperationCanceledException)
-            {
-                return;
-            }
-            catch (Exception)
-            {
-                // Background sync failures are retried at the next interval.
-            }
-
-            try
-            {
-                await Task.Delay(TimeSpan.FromMinutes(settings.SyncIntervalMinutes), token);
-            }
-            catch (OperationCanceledException)
-            {
-                return;
-            }
-        }
-    }
-
-    private static async Task<JsonNode> SyncNowAsync()
-    {
-        await SyncGate.WaitAsync();
-        SyncInProgress = true;
-        try
-        {
-            return await SyncNowCoreAsync();
-        }
-        finally
-        {
-            SyncInProgress = false;
-            SyncGate.Release();
-        }
-    }
-
-    private static async Task<JsonNode> SyncNowCoreAsync()
-    {
-        var settings = LoadSettings();
-        if (string.IsNullOrWhiteSpace(settings.ClientId) || string.IsNullOrWhiteSpace(settings.Tenant))
-        {
-            throw new ArgumentException("Microsoft 365 client configuration is missing");
-        }
-        var app = BuildMsalApp(settings);
-        var account = (await app.GetAccountsAsync()).FirstOrDefault()
-            ?? throw new InvalidOperationException("Sign in to Microsoft 365 first");
-        AuthenticationResult token;
-        try
-        {
-            token = await app.AcquireTokenSilent(MailScopes, account).ExecuteAsync();
-        }
-        catch (MsalUiRequiredException)
-        {
-            throw new InvalidOperationException("Sign-in has expired; sign in again");
-        }
-
-        using var client = new ImapClient();
-        await client.ConnectAsync("outlook.office365.com", 993, SecureSocketOptions.SslOnConnect);
-        await client.AuthenticateAsync(new SaslMechanismOAuth2(token.Account.Username, token.AccessToken));
-        var inbox = client.Inbox;
-        await inbox.OpenAsync(FolderAccess.ReadOnly);
-        var messages = new JsonArray();
-        var cached = new List<CachedEmail>();
-        if (inbox.Count > 0)
-        {
-            var start = Math.Max(0, inbox.Count - 10);
-            var summaries = await inbox.FetchAsync(
-                start,
-                inbox.Count - 1,
-                MessageSummaryItems.Envelope | MessageSummaryItems.UniqueId);
-            foreach (var summary in summaries)
-            {
-                var uid = summary.UniqueId.ToString();
-                var subject = summary.Envelope?.Subject ?? "";
-                var sender = summary.Envelope?.From?.ToString() ?? "";
-                var date = summary.Envelope?.Date?.ToString("o");
-                var body = "";
-                try
-                {
-                    var message = await inbox.GetMessageAsync(summary.UniqueId);
-                    body = message.TextBody ?? message.HtmlBody ?? "";
-                    if (body.Length > 100_000)
-                    {
-                        body = body[..100_000];
-                    }
-                }
-                catch (Exception)
-                {
-                    // A body fetch failure must not drop the cached envelope.
-                }
-                messages.Add(new JsonObject
-                {
-                    ["uid"] = uid,
-                    ["subject"] = subject,
-                    ["from"] = sender,
-                    ["date"] = date,
-                });
-                cached.Add(new CachedEmail(uid, "Inbox", subject, sender, date, body));
-            }
-        }
-        var total = inbox.Count;
-        await client.DisconnectAsync(true);
-        var cachedTotal = Store.Upsert(cached);
-        var syncedAt = DateTimeOffset.UtcNow.ToString("o");
-        Store.SetMeta("last_sync_at", syncedAt);
-        return new JsonObject
-        {
-            ["mailbox"] = "Inbox",
-            ["total"] = total,
-            ["fetched"] = messages.Count,
-            ["cached"] = cachedTotal,
-            ["messages"] = messages,
-            ["syncedAt"] = syncedAt,
-            ["message"] = "Fetched envelope metadata only; message bodies were not read",
-        };
-    }
-
-    private static string AuthErrorText(Exception exception)
-    {
-        return exception switch
-        {
-            MsalUiRequiredException => "Microsoft sign-in requires interactive authentication",
-            MsalServiceException service => $"Microsoft sign-in error: {service.ErrorCode}",
-            MsalClientException client => $"Microsoft client configuration error: {client.ErrorCode}",
-            _ => "Microsoft sign-in failed",
-        };
-    }
-
-    private static MailSettings LoadSettings()
-    {
-        if (!File.Exists(SettingsPath))
-        {
-            return new MailSettings();
-        }
-        try
-        {
-            return JsonSerializer.Deserialize<MailSettings>(File.ReadAllText(SettingsPath), JsonOptions)
-                ?? new MailSettings();
-        }
-        catch (JsonException)
-        {
-            return new MailSettings();
-        }
-    }
-
-    private static void SaveSettings(MailSettings settings)
-    {
-        Directory.CreateDirectory(SettingsDirectory);
-        var temporary = SettingsPath + ".tmp";
-        File.WriteAllText(temporary, JsonSerializer.Serialize(settings, JsonOptions));
-        File.Move(temporary, SettingsPath, overwrite: true);
-    }
-
-    private static string ReadString(JsonElement parameters, string name, string fallback)
-    {
-        return parameters.ValueKind == JsonValueKind.Object
+    private static string ReadString(JsonElement parameters, string name, string fallback) =>
+        parameters.ValueKind == JsonValueKind.Object
             && parameters.TryGetProperty(name, out var value)
             && value.ValueKind == JsonValueKind.String
             ? value.GetString() ?? fallback
             : fallback;
-    }
 
-    private static int ReadInt(JsonElement parameters, string name, int fallback)
-    {
-        return parameters.ValueKind == JsonValueKind.Object
+    private static int ReadInt(JsonElement parameters, string name, int fallback) =>
+        parameters.ValueKind == JsonValueKind.Object
             && parameters.TryGetProperty(name, out var value)
             && value.TryGetInt32(out var result)
             ? result
             : fallback;
-    }
 
-    private static bool ReadBool(JsonElement parameters, string name, bool fallback)
-    {
-        return parameters.ValueKind == JsonValueKind.Object
+    private static bool ReadBool(JsonElement parameters, string name, bool fallback) =>
+        parameters.ValueKind == JsonValueKind.Object
             && parameters.TryGetProperty(name, out var value)
             && (value.ValueKind == JsonValueKind.True || value.ValueKind == JsonValueKind.False)
             ? value.GetBoolean()
             : fallback;
-    }
 
     private static async Task WriteSuccessAsync(StreamWriter writer, string? id, JsonNode? result)
     {
@@ -774,7 +521,7 @@ internal static class Program
             ["ok"] = true,
             ["result"] = result,
         };
-        await writer.WriteLineAsync(response.ToJsonString(JsonOptions));
+        await writer.WriteLineAsync(response.ToJsonString(SettingsStore.JsonOptions));
     }
 
     private static async Task WriteErrorAsync(StreamWriter writer, string? id, string error)
@@ -785,6 +532,6 @@ internal static class Program
             ["ok"] = false,
             ["error"] = error,
         };
-        await writer.WriteLineAsync(response.ToJsonString(JsonOptions));
+        await writer.WriteLineAsync(response.ToJsonString(SettingsStore.JsonOptions));
     }
 }

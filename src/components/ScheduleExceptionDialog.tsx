@@ -1,5 +1,9 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { createPortal } from "react-dom";
 import { Icon } from "./Icon";
+import { M3DateTimePicker } from "./M3DateTimePicker";
+import { M3Select } from "./M3Select";
+import { useDialogLock } from "../hooks/useDialogLock";
 import { usePreferences } from "../i18n";
 import { api, errorMessage } from "../services/tauri";
 import type { Course, ScheduleException, ScheduleExceptionType } from "../types";
@@ -38,6 +42,7 @@ export function ScheduleExceptionDialog({
   onSaved,
 }: ScheduleExceptionDialogProps) {
   const { language, t } = usePreferences();
+  useDialogLock(open);
   const locale = language === "zh" ? "zh-CN" : "en-US";
   const [exceptions, setExceptions] = useState<ScheduleException[]>([]);
   const [sessionId, setSessionId] = useState(course.sessions[0]?.id ?? "");
@@ -135,7 +140,7 @@ export function ScheduleExceptionDialog({
     }
   };
 
-  return (
+  return createPortal(
     <div
       className="dialog-backdrop"
       role="presentation"
@@ -143,7 +148,7 @@ export function ScheduleExceptionDialog({
         if (event.target === event.currentTarget && !busy) onClose();
       }}
     >
-      <section className="dialog dialog--wide" role="dialog" aria-modal="true" aria-labelledby="exceptions-title">
+      <section className="dialog dialog--wide dialog--course" role="dialog" aria-modal="true" aria-labelledby="exceptions-title">
         <header className="dialog__header">
           <div>
             <span className="dialog__icon dialog__icon--tertiary">
@@ -165,10 +170,10 @@ export function ScheduleExceptionDialog({
               <div className="field-row">
                 <label className="field">
                   <span>{t("courses.exceptionSession")}</span>
-                  <select
+                  <M3Select
                     value={sessionId}
-                    onChange={(event) => {
-                      const nextId = event.target.value;
+                    aria-label={t("courses.exceptionSession")}
+                    onChange={(nextId) => {
                       const session = course.sessions.find((item) => item.id === nextId);
                       setSessionId(nextId);
                       if (session) {
@@ -179,33 +184,34 @@ export function ScheduleExceptionDialog({
                         setNewEnd(session.endTime);
                       }
                     }}
-                  >
-                    {course.sessions.map((session) => (
-                      <option key={session.id} value={session.id}>
-                        {weekdayLabel(session.weekday, locale)} · {session.startTime}–{session.endTime}
-                      </option>
-                    ))}
-                  </select>
+                    options={course.sessions.map((session) => ({
+                      value: session.id,
+                      label: `${weekdayLabel(session.weekday, locale)} · ${session.startTime}–${session.endTime}`,
+                    }))}
+                  />
                 </label>
                 <label className="field">
                   <span>{t("courses.originalDate")}</span>
-                  <input
-                    type="date"
+                  <M3DateTimePicker
+                    mode="date"
                     value={originalDate}
-                    onChange={(event) => setOriginalDate(event.target.value)}
+                    onChange={setOriginalDate}
                     required
+                    aria-label={t("courses.originalDate")}
                   />
                 </label>
                 <label className="field">
                   <span>{t("courses.exceptionType")}</span>
-                  <select
+                  <M3Select
                     value={exceptionType}
-                    onChange={(event) => setExceptionType(event.target.value as ScheduleExceptionType)}
-                  >
-                    <option value="cancelled">{t("courses.typeCancelled")}</option>
-                    <option value="moved">{t("courses.typeMoved")}</option>
-                    <option value="makeup">{t("courses.typeMakeup")}</option>
-                  </select>
+                    aria-label={t("courses.exceptionType")}
+                    onChange={(next) => setExceptionType(next as ScheduleExceptionType)}
+                    options={[
+                      { value: "cancelled", label: t("courses.typeCancelled") },
+                      { value: "moved", label: t("courses.typeMoved") },
+                      { value: "makeup", label: t("courses.typeMakeup") },
+                    ]}
+                  />
                 </label>
               </div>
 
@@ -213,15 +219,15 @@ export function ScheduleExceptionDialog({
                 <div className="field-row">
                   <label className="field">
                     <span>{t("courses.newDate")}</span>
-                    <input type="date" value={newDate} onChange={(event) => setNewDate(event.target.value)} required />
+                    <M3DateTimePicker mode="date" value={newDate} onChange={setNewDate} required aria-label={t("courses.newDate")} />
                   </label>
                   <label className="field">
                     <span>{t("courses.newStart")}</span>
-                    <input type="time" value={newStart} onChange={(event) => setNewStart(event.target.value)} required />
+                    <M3DateTimePicker mode="time" value={newStart} onChange={setNewStart} required aria-label={t("courses.newStart")} />
                   </label>
                   <label className="field">
                     <span>{t("courses.newEnd")}</span>
-                    <input type="time" value={newEnd} onChange={(event) => setNewEnd(event.target.value)} required />
+                    <M3DateTimePicker mode="time" value={newEnd} onChange={setNewEnd} required aria-label={t("courses.newEnd")} />
                   </label>
                   <label className="field">
                     <span>{t("courses.newClassroom")}</span>
@@ -289,6 +295,7 @@ export function ScheduleExceptionDialog({
           </div>
         </div>
       </section>
-    </div>
+    </div>,
+    document.body,
   );
 }

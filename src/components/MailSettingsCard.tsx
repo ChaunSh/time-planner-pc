@@ -1,8 +1,10 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Icon } from "./Icon";
+import { M3NumberInput } from "./M3NumberInput";
 import { useAppInfo } from "../hooks/useAppInfo";
 import { usePreferences } from "../i18n";
-import { api, errorMessage } from "../services/tauri";
+import { errorMessage } from "../services/tauri";
+import { winApi } from "../services/windowsApi";
 import type {
   MailAuthStatus,
   MailCacheStats,
@@ -15,7 +17,7 @@ import type {
 
 const emptyConfig: MailConfig = {
   clientId: "",
-  tenant: "common",
+  tenant: "",
   redirectUri: "http://localhost:53682/",
   emailRetentionDays: 30,
   rawAiRetentionDays: 30,
@@ -37,31 +39,42 @@ export function MailSettingsCard() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const load = async () => {
+  const mountedRef = useRef(true);
+
+  const load = useCallback(async () => {
     try {
-      const nextStatus = await api.mailServiceStatus();
+      const nextStatus = await winApi.mailServiceStatus();
+      if (!mountedRef.current) return;
       setStatus(nextStatus);
       if (!nextStatus.running) return;
-      const nextConfig = await api.mailServiceCall<MailConfig>("get_config");
-      const nextAuth = await api.mailServiceCall<MailAuthStatus>("auth_status");
-      const nextRetention = await api.mailServiceCall<MailRetention>("get_retention");
-      const nextCacheStats = await api.mailServiceCall<MailCacheStats>("cache_stats");
-      const nextSyncStatus = await api.mailServiceCall<MailSyncStatus>("get_sync_status");
+      const [nextConfig, nextAuth, nextRetention, nextCacheStats, nextSyncStatus] =
+        await Promise.all([
+          winApi.mailServiceCall<MailConfig>("get_config"),
+          winApi.mailServiceCall<MailAuthStatus>("auth_status"),
+          winApi.mailServiceCall<MailRetention>("get_retention"),
+          winApi.mailServiceCall<MailCacheStats>("cache_stats"),
+          winApi.mailServiceCall<MailSyncStatus>("get_sync_status"),
+        ]);
+      if (!mountedRef.current) return;
       setConfig(nextConfig);
       setAuth(nextAuth);
       setRetention(nextRetention);
       setCacheStats(nextCacheStats);
       setSyncStatus(nextSyncStatus);
     } catch (cause) {
-      setError(errorMessage(cause));
+      if (mountedRef.current) setError(errorMessage(cause));
     }
-  };
+  }, []);
 
   useEffect(() => {
-    if (info?.platform !== "windows") return;
-    void load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [info?.platform]);
+    mountedRef.current = true;
+    if (info?.platform === "windows") {
+      void load();
+    }
+    return () => {
+      mountedRef.current = false;
+    };
+  }, [info?.platform, load]);
 
   if (info?.platform !== "windows") return null;
 
@@ -79,14 +92,14 @@ export function MailSettingsCard() {
 
   const start = () =>
     run(async () => {
-      await api.startMailService();
+      await winApi.startMailService();
       await load();
       setNotice(t("settings.mailStarted"));
     });
 
   const stop = () =>
     run(async () => {
-      await api.stopMailService();
+      await winApi.stopMailService();
       setStatus({ running: false });
       setAuth(null);
       setNotice(t("settings.mailStopped"));
@@ -94,19 +107,19 @@ export function MailSettingsCard() {
 
   const saveConfig = () =>
     run(async () => {
-      const saved = await api.mailServiceCall<MailConfig>("set_config", {
+      const saved = await winApi.mailServiceCall<MailConfig>("set_config", {
         clientId: config.clientId,
         tenant: config.tenant,
         redirectUri: config.redirectUri,
       });
       setConfig(saved);
-      setAuth(await api.mailServiceCall<MailAuthStatus>("auth_status"));
+      setAuth(await winApi.mailServiceCall<MailAuthStatus>("auth_status"));
       setNotice(t("settings.mailConfigSaved"));
     });
 
   const saveRetention = () =>
     run(async () => {
-      const saved = await api.mailServiceCall<MailRetention>("set_retention", {
+      const saved = await winApi.mailServiceCall<MailRetention>("set_retention", {
         emailRetentionDays: retention?.emailRetentionDays ?? 30,
         rawAiRetentionDays: retention?.rawAiRetentionDays ?? 30,
         automaticCleanup: retention?.automaticCleanup ?? true,
@@ -117,9 +130,9 @@ export function MailSettingsCard() {
 
   const cleanup = () =>
     run(async () => {
-      await api.mailServiceCall("cleanup");
-      const aiCleanup = await api.cleanupAiData(retention?.rawAiRetentionDays ?? 30);
-      setCacheStats(await api.mailServiceCall<MailCacheStats>("cache_stats"));
+      await winApi.mailServiceCall("cleanup");
+      const aiCleanup = await winApi.cleanupAiData(retention?.rawAiRetentionDays ?? 30);
+      setCacheStats(await winApi.mailServiceCall<MailCacheStats>("cache_stats"));
       setNotice(
         t("settings.mailCleanupDoneWithAi", {
           suggestions: aiCleanup.deletedSuggestions,
@@ -128,9 +141,19 @@ export function MailSettingsCard() {
       );
     });
 
+  const clearCache = () => {
+    if (!window.confirm(t("settings.mailClearCacheConfirm"))) return;
+    void run(async () => {
+      await winApi.mailServiceCall("clear_cache");
+      setSyncResult(null);
+      setCacheStats(await winApi.mailServiceCall<MailCacheStats>("cache_stats"));
+      setNotice(t("settings.mailClearCacheDone"));
+    });
+  };
+
   const saveSyncInterval = () =>
     run(async () => {
-      const status = await api.mailServiceCall<MailSyncStatus>("set_sync_interval", {
+      const status = await winApi.mailServiceCall<MailSyncStatus>("set_sync_interval", {
         intervalMinutes: config.syncIntervalMinutes,
       });
       setSyncStatus(status);
@@ -140,17 +163,22 @@ export function MailSettingsCard() {
 
   const refreshAuth = () =>
     run(async () => {
-      setAuth(await api.mailServiceCall<MailAuthStatus>("auth_status"));
+      setAuth(await winApi.mailServiceCall<MailAuthStatus>("auth_status"));
     });
 
   const signIn = () =>
     run(async () => {
-      const device = await api.mailServiceCall<{
+      const device = await winApi.mailServiceCall<{
         started: boolean;
         inProgress: boolean;
         userCode?: string;
         verificationUrl?: string;
       }>("start_auth");
+      if (device.verificationUrl) {
+        void winApi.openExternalUrl(device.verificationUrl).catch(() => {
+          // The URL and code remain visible as a fallback.
+        });
+      }
       setAuth({
         configured: true,
         authenticated: false,
@@ -164,7 +192,7 @@ export function MailSettingsCard() {
 
   const signOut = () =>
     run(async () => {
-      await api.mailServiceCall("sign_out");
+      await winApi.mailServiceCall("sign_out");
       setSyncResult(null);
       await refreshAuth();
       setNotice(t("settings.mailSignedOutNotice"));
@@ -172,9 +200,9 @@ export function MailSettingsCard() {
 
   const fetchMail = () =>
     run(async () => {
-      const result = await api.mailServiceCall<MailSyncResult>("sync_now");
+      const result = await winApi.mailServiceCall<MailSyncResult>("sync_now");
       setSyncResult(result);
-      setCacheStats(await api.mailServiceCall<MailCacheStats>("cache_stats"));
+      setCacheStats(await winApi.mailServiceCall<MailCacheStats>("cache_stats"));
       setNotice(t("settings.mailFetched", { count: result.fetched }));
     });
 
@@ -225,9 +253,13 @@ export function MailSettingsCard() {
                   <span>{t("settings.mailDeviceCode")}</span>
                   <strong>{auth.userCode}</strong>
                   {auth.verificationUrl && (
-                    <a href={auth.verificationUrl} target="_blank" rel="noreferrer">
+                    <button
+                      className="btn btn--text btn--compact"
+                      type="button"
+                      onClick={() => void winApi.openExternalUrl(auth.verificationUrl!).catch((cause) => setError(errorMessage(cause)))}
+                    >
                       {t("settings.mailOpenSignIn")}
-                    </a>
+                    </button>
                   )}
                 </div>
               )}
@@ -290,6 +322,7 @@ export function MailSettingsCard() {
               <input
                 value={config.tenant}
                 onChange={(event) => setConfig({ ...config, tenant: event.target.value })}
+                placeholder="contoso.onmicrosoft.com or tenant ID"
                 spellCheck={false}
               />
             </label>
@@ -302,6 +335,7 @@ export function MailSettingsCard() {
               />
             </label>
           </div>
+          <p className="rail-muted">{t("settings.mailTenantHint")}</p>
           <button
             className="btn btn--tonal btn--compact"
             type="button"
@@ -315,30 +349,28 @@ export function MailSettingsCard() {
           <div className="mail-retention-grid">
             <label className="field">
               <span>{t("settings.mailEmailDays")}</span>
-              <input
-                type="number"
+              <M3NumberInput
                 min={1}
                 max={3650}
                 value={retention?.emailRetentionDays ?? 30}
-                onChange={(event) =>
+                onValueChange={(next) =>
                   setRetention({
                     ...(retention ?? { emailRetentionDays: 30, rawAiRetentionDays: 30, automaticCleanup: true }),
-                    emailRetentionDays: Number(event.target.value),
+                    emailRetentionDays: Number(next),
                   })
                 }
               />
             </label>
             <label className="field">
               <span>{t("settings.mailAiDays")}</span>
-              <input
-                type="number"
+              <M3NumberInput
                 min={1}
                 max={3650}
                 value={retention?.rawAiRetentionDays ?? 30}
-                onChange={(event) =>
+                onValueChange={(next) =>
                   setRetention({
                     ...(retention ?? { emailRetentionDays: 30, rawAiRetentionDays: 30, automaticCleanup: true }),
-                    rawAiRetentionDays: Number(event.target.value),
+                    rawAiRetentionDays: Number(next),
                   })
                 }
               />
@@ -364,6 +396,9 @@ export function MailSettingsCard() {
             <button className="btn btn--text btn--compact" type="button" onClick={() => void cleanup()} disabled={busy}>
               {t("settings.mailCleanup")}
             </button>
+            <button className="btn btn--text btn--compact" type="button" onClick={clearCache} disabled={busy}>
+              {t("settings.mailClearCache")}
+            </button>
           </div>
           <p className="rail-muted mail-cache-stats">
             {t("settings.mailCacheStats", { count: cacheStats?.cachedEmails ?? 0 })}
@@ -373,18 +408,20 @@ export function MailSettingsCard() {
             {cacheStats?.lastCleanupAt
               ? ` · ${t("settings.mailCacheLastCleanup", { time: new Date(cacheStats.lastCleanupAt).toLocaleString() })}`
               : ""}
+            {cacheStats?.nextCleanupAt
+              ? ` · ${t("settings.mailCacheNextCleanup", { time: new Date(cacheStats.nextCleanupAt).toLocaleString() })}`
+              : ""}
           </p>
 
           <div className="mail-sync-row">
             <label className="field field--narrow">
               <span>{t("settings.mailSyncInterval")}</span>
-              <input
-                type="number"
+              <M3NumberInput
                 min={1}
                 max={1440}
                 value={config.syncIntervalMinutes}
-                onChange={(event) =>
-                  setConfig({ ...config, syncIntervalMinutes: Number(event.target.value) })
+                onValueChange={(next) =>
+                  setConfig({ ...config, syncIntervalMinutes: Number(next) })
                 }
               />
             </label>

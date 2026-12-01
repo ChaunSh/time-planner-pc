@@ -1,5 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Icon } from "./Icon";
+import { M3DateTimePicker } from "./M3DateTimePicker";
+import { M3Select } from "./M3Select";
 import { usePreferences } from "../i18n";
 import { api, errorMessage } from "../services/tauri";
 import type { Semester, SemesterDate, SemesterDateKind } from "../types";
@@ -137,20 +139,25 @@ export function SemesterDatesDialog({ open, semester, onClose, onSaved }: Semest
             <div className="field-row">
               <label className="field">
                 <span>{t("semesters.dateKind")}</span>
-                <select value={kind} onChange={(event) => setKind(event.target.value as SemesterDateKind)}>
-                  <option value="holiday">{t("semesters.kindHoliday")}</option>
-                  <option value="special_teaching">{t("semesters.kindSpecial")}</option>
-                  <option value="exam">{t("semesters.kindExam")}</option>
-                  <option value="academic">{t("semesters.kindAcademic")}</option>
-                </select>
+                <M3Select
+                  value={kind}
+                  onChange={(next) => setKind(next as SemesterDateKind)}
+                  aria-label={t("semesters.dateKind")}
+                  options={[
+                    { value: "holiday", label: t("semesters.kindHoliday") },
+                    { value: "special_teaching", label: t("semesters.kindSpecial") },
+                    { value: "exam", label: t("semesters.kindExam") },
+                    { value: "academic", label: t("semesters.kindAcademic") },
+                  ]}
+                />
               </label>
               <label className="field">
                 <span>{t("semesters.dateStart")}</span>
-                <input type="date" value={startDate} onChange={(event) => setStartDate(event.target.value)} required />
+                <M3DateTimePicker mode="date" value={startDate} onChange={setStartDate} required aria-label={t("semesters.dateStart")} />
               </label>
               <label className="field">
                 <span>{t("semesters.dateEnd")}</span>
-                <input type="date" value={endDate} onChange={(event) => setEndDate(event.target.value)} required />
+                <M3DateTimePicker mode="date" value={endDate} onChange={setEndDate} required aria-label={t("semesters.dateEnd")} />
               </label>
             </div>
             <label className="field">

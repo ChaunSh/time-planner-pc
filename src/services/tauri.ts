@@ -3,15 +3,6 @@ import type {
   AppInfo,
   CalendarEvent,
   CanvasDeadline,
-  CanvasFeedStatus,
-  CanvasFeedSyncResult,
-  ActivitySuggestion,
-  AiAnalysisResult,
-  AiCleanupSummary,
-  AiConfig,
-  AiRun,
-  AnalyzeTextInput,
-  CachedMailSummary,
   CanvasImportSummary,
   CanvasParseResult,
   Course,
@@ -20,6 +11,7 @@ import type {
   CreateScheduleExceptionInput,
   CreateSemesterDateInput,
   CreateSemesterInput,
+  CreateTodoInput,
   DashboardState,
   DeviceIdentity,
   ImportSummary,
@@ -27,12 +19,10 @@ import type {
   LanPeer,
   LanServerInfo,
   LanSyncResult,
-  MailServiceStatus,
   PairLanInput,
   ScheduleException,
   Semester,
   SemesterDate,
-  SetAiConfigInput,
   SisCourse,
   SisParseResult,
   UpdateCourseInput,
@@ -82,9 +72,14 @@ export const api = {
   setDeviceName: (name: string) =>
     invoke<DeviceIdentity>("set_device_name", { name }),
   listLanPeers: () => invoke<LanPeer[]>("list_lan_peers"),
+  androidLanAutoStatus: () => invoke<{ enabled: boolean; lastAttempt: string; lastResult: string }>("android_lan_auto_status"),
+  setAndroidLanAutoSync: (enabled: boolean) => invoke<void>("set_android_lan_auto_sync", { enabled }),
+  listSyncConflicts: () => invoke<string[]>("list_sync_conflicts"),
+  clearSyncConflicts: (acknowledged: string[]) => invoke<string[]>("clear_sync_conflicts", { acknowledged }),
   startLanServer: () => invoke<LanServerInfo>("start_lan_server"),
   stopLanServer: () => invoke<void>("stop_lan_server"),
   lanServerStatus: () => invoke<LanServerInfo | null>("lan_server_status"),
+  refreshLanPairingCode: () => invoke<LanServerInfo>("refresh_lan_pairing_code"),
   discoverLanPeers: (timeoutMs = 2500) =>
     invoke<LanDiscovery[]>("discover_lan_peers", { timeoutMs }),
   pairLanDevice: (input: PairLanInput) =>
@@ -93,34 +88,7 @@ export const api = {
     invoke<LanSyncResult>("sync_lan_peer", { peerId }),
   removeLanPeer: (peerId: string) =>
     invoke<void>("remove_lan_peer", { peerId }),
-  startMailService: () => invoke<Record<string, unknown>>("start_mail_service"),
-  stopMailService: () => invoke<Record<string, unknown>>("stop_mail_service"),
-  mailServiceStatus: () => invoke<MailServiceStatus>("mail_service_status"),
-  mailServiceCall: <T>(method: string, params: Record<string, unknown> = {}) =>
-    invoke<T>("mail_service_call", { method, params }),
-  getAiConfig: () => invoke<AiConfig>("get_ai_config"),
-  setAiConfig: (input: SetAiConfigInput) =>
-    invoke<AiConfig>("set_ai_config", { input }),
-  analyzeText: (input: AnalyzeTextInput) =>
-    invoke<AiAnalysisResult>("analyze_text", { input }),
-  listActivitySuggestions: (status?: string) =>
-    invoke<ActivitySuggestion[]>("list_activity_suggestions", { status }),
-  acceptActivitySuggestion: (suggestionId: string) =>
-    invoke<ActivitySuggestion>("accept_activity_suggestion", { suggestionId }),
-  rejectActivitySuggestion: (suggestionId: string) =>
-    invoke<ActivitySuggestion>("reject_activity_suggestion", { suggestionId }),
-  listAiRuns: (limit = 20) => invoke<AiRun[]>("list_ai_runs", { limit }),
-  cleanupAiData: (retentionDays: number) =>
-    invoke<AiCleanupSummary>("cleanup_ai_data", { retentionDays }),
-  listCachedMail: () =>
-    invoke<{ emails: CachedMailSummary[] }>("list_cached_mail"),
-  analyzeCachedEmail: (uid: string) =>
-    invoke<AiAnalysisResult>("analyze_cached_email", { uid }),
-  showDesktopWidget: () => invoke<boolean>("show_desktop_widget"),
-  hideDesktopWidget: () => invoke<boolean>("hide_desktop_widget"),
-  toggleDesktopWidget: () => invoke<boolean>("toggle_desktop_widget"),
-  desktopWidgetVisible: () => invoke<boolean>("desktop_widget_visible"),
-  openMainWindow: () => invoke<void>("open_main_window"),
+  takeAndroidWidgetDestination: () => invoke<number | null>("take_android_widget_destination"),
   writeAndroidWidgetSnapshot: (snapshot: Record<string, unknown>) =>
     invoke<void>("write_android_widget_snapshot", { snapshot }),
   importSisCourses: (semesterId: string, courses: SisCourse[]) =>
@@ -145,13 +113,17 @@ export const api = {
     invoke<CanvasDeadline[]>("list_canvas_deadlines", { includeCancelled }),
   setCanvasSubmission: (deadlineId: string, submitted: boolean) =>
     invoke<void>("set_canvas_submission", { deadlineId, submitted }),
-  getCanvasFeedStatus: () => invoke<CanvasFeedStatus>("get_canvas_feed_status"),
-  saveCanvasFeedUrl: (url: string) =>
-    invoke<CanvasFeedStatus>("save_canvas_feed_url", { url }),
-  clearCanvasFeedUrl: () => invoke<CanvasFeedStatus>("clear_canvas_feed_url"),
-  setCanvasFeedRefreshMinutes: (minutes: number) =>
-    invoke<CanvasFeedStatus>("set_canvas_feed_refresh_minutes", { minutes }),
-  syncCanvasFeed: () => invoke<CanvasFeedSyncResult>("sync_canvas_feed"),
+  setCanvasDeadlineTimes: (deadlineId: string, dueOverrideAt: string | null, plannedAt: string | null) =>
+    invoke<void>("set_canvas_deadline_times", { deadlineId, dueOverrideAt, plannedAt }),
+  createTodoItem: (input: CreateTodoInput) =>
+    invoke<CanvasDeadline>("create_todo_item", { input }),
+  setTodoRemoved: (deadlineId: string, removed: boolean) =>
+    invoke<void>("set_todo_removed", { deadlineId, removed }),
+  deleteTodoPermanently: (deadlineId: string) =>
+    invoke<void>("delete_todo_permanently", { deadlineId }),
+  getCanvasAutoComplete: () => invoke<boolean>("get_canvas_auto_complete"),
+  setCanvasAutoComplete: (enabled: boolean) =>
+    invoke<number>("set_canvas_auto_complete", { enabled }),
 };
 
 export function errorMessage(error: unknown): string {

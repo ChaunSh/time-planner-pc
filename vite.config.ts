@@ -2,11 +2,28 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 // @ts-expect-error type error without @types/node package
 import process from "node:process";
+// @ts-expect-error type error without @types/node package
+import { fileURLToPath } from "node:url";
+
 const host = process.env.TAURI_DEV_HOST;
+
+// Vite runs as Tauri's before-dev/before-build command, which receives
+// TAURI_ENV_PLATFORM. The alias decides whether the shared UI composes the
+// Windows-only mail/AI/widget modules or the Android-only synchronized views.
+const targetPlatform =
+  (process.env.TAURI_ENV_PLATFORM ?? process.env.TAURI_PLATFORM ?? process.env.VITE_PLATFORM ?? "windows")
+    .toLowerCase() === "android"
+    ? "android"
+    : "windows";
 
 // https://vite.dev/config/
 export default defineConfig(() => ({
   plugins: [react()],
+  resolve: {
+    alias: {
+      "@platform": fileURLToPath(new URL(`./src/platform/${targetPlatform}.tsx`, import.meta.url)),
+    },
+  },
 
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
   //
@@ -26,7 +43,7 @@ export default defineConfig(() => ({
       : undefined,
     watch: {
       // 3. tell Vite to ignore watching `src-tauri`
-      ignored: ["**/src-tauri/**"],
+      ignored: ["**/src-tauri/**", "**/.trash/**"],
     },
   },
 }));

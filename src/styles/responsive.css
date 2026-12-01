@@ -1,0 +1,285 @@
+/* =========================================================
+   Responsive
+   ========================================================= */
+@media (max-width: 1240px) {
+  
+
+  .calendar-toolbar {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
+
+@media (max-width: 1180px) {
+  .page-content--calendar {
+    overflow-y: auto;
+  }
+
+  .calendar-page {
+    height: auto;
+    min-height: 0;
+  }
+
+  .calendar-layout {
+    height: auto;
+    flex: none;
+    grid-template-columns: 1fr;
+  }
+
+  .calendar-main {
+    height: min(72vh, 720px);
+  }
+
+  
+
+  
+
+  
+
+  
+
+  
+}
+
+/* Medium windows use the M3E navigation rail (96dp) instead of the expanded
+   sidebar; large windows keep the full labelled sidebar. */
+@media (min-width: 901px) and (max-width: 1240px) {
+  .sidebar {
+    width: 96px;
+    flex-basis: 96px;
+    align-items: center;
+    padding: 24px 10px 18px;
+  }
+
+  .sidebar__brand {
+    justify-content: center;
+    padding: 0;
+  }
+
+  .brand-copy,
+.nav-item span {
+    display: none;
+  }
+
+  .quick-actions {
+    flex-direction: column;
+  }
+
+  .sidebar__nav {
+    width: 100%;
+    align-items: center;
+  }
+
+  .nav-item {
+    width: 52px;
+    justify-content: center;
+    padding: 0;
+  }
+
+  
+}
+
+@media (max-width: 900px) {
+  .sidebar {
+    display: none;
+  }
+
+  
+
+  
+
+  
+
+  .page-content {
+    padding: 20px 18px 108px;
+  }
+
+  .page-content.page-content--calendar,
+  .page-content.page-content--courses {
+    padding-top: 0;
+  }
+
+  .courses-page .section-toolbar {
+    margin: 0 -18px;
+    padding: 14px 20px 16px;
+  }
+
+  .banner {
+    margin: 0 18px 14px;
+  }
+
+  .mobile-nav {
+    position: fixed;
+    right: 14px;
+    bottom: 14px;
+    left: 14px;
+    z-index: 40;
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 4px;
+    padding: 7px;
+    border: 0;
+    border-radius: var(--shape-xxl);
+    background: var(--surface-container);
+    box-shadow: var(--shadow-lifted);
+  }
+
+  .mobile-nav__item {
+    display: flex;
+    min-height: 58px;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    border-radius: var(--shape-full);
+    background: transparent;
+    color: var(--on-surface-variant);
+    font-size: 9px;
+    font-weight: 650;
+    transition:
+      background var(--motion-effects-fast),
+      color var(--motion-effects-fast),
+      border-radius var(--motion-spatial-fast);
+  }
+
+  .mobile-nav__item:active {
+    border-radius: var(--shape-md);
+  }
+
+  .mobile-nav__item.is-active {
+    background: var(--primary-container);
+    color: var(--on-primary-container);
+  }
+
+  .settings-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .settings-card--wide,
+  .settings-card--privacy {
+    grid-column: auto;
+  }
+
+  .info-list {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .empty-state {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .empty-state__actions {
+    margin-left: 0;
+  }
+}
+
+@media (max-width: 720px) {
+  .calendar-hero {
+    grid-template-columns: auto minmax(0, 1fr);
+    padding: 18px;
+  }
+
+  .calendar-hero__shape {
+    width: 56px;
+    height: 56px;
+  }
+
+  
+
+  
+
+  
+
+  .calendar-toolbar {
+    padding: 16px;
+  }
+
+  .calendar-toolbar__date {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 9px;
+  }
+
+  .view-switch {
+    width: 100%;
+  }
+
+  .view-switch__item {
+    flex: 1;
+  }
+
+  
+
+  
+
+  .semester-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .settings-card--privacy {
+    flex-direction: column;
+  }
+
+  .field-row {
+    grid-template-columns: 1fr;
+  }
+
+  .dialog__header,
+  .dialog__form {
+    padding-right: 18px;
+    padding-left: 18px;
+  }
+}
+
+@media (max-width: 520px) {
+  
+
+  
+
+  .empty-state {
+    padding: 24px;
+  }
+
+  .week-empty {
+    width: 82%;
+    padding: 22px;
+  }
+}
+
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes backdrop-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

@@ -9,11 +9,13 @@ lerna-debug.log*
 
 node_modules
 dist
+dist-android
 dist-ssr
 *.local
 
 # Local setup, diagnostics and quarantine
 .setup/
+.trash/
 *.bak
 
 # Editor directories and files
@@ -33,6 +35,8 @@ release/
 # .NET sidecar build output
 windows-mail-service/bin/
 windows-mail-service/obj/
+tests/**/bin/
+tests/**/obj/
 src-tauri/resources/mail-service/*
 !src-tauri/resources/mail-service/README.txt
 

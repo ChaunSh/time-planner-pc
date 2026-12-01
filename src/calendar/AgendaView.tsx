@@ -1,9 +1,11 @@
 import { useMemo } from "react";
 import { Icon } from "../components/Icon";
 import { EmptyState } from "../components/EmptyState";
+import { platformOpenExternalUrl } from "@platform";
 import { usePreferences } from "../i18n";
 import type { CalendarEvent } from "../types";
-import { isSameDay } from "./date";
+import { formatDayHeading, formatTime, isSameDay, parseEventDate } from "./date";
+import { intersectsDay } from "./dayIntervals";
 
 interface AgendaViewProps {
   events: CalendarEvent[];
@@ -15,10 +17,10 @@ interface AgendaViewProps {
   onAddEvent: () => void;
 }
 
-function startOfToday(): Date {
+function startOfTodayMs(): number {
   const date = new Date();
   date.setHours(0, 0, 0, 0);
-  return date;
+  return date.getTime();
 }
 
 export function AgendaView({
@@ -31,21 +33,25 @@ export function AgendaView({
   onAddEvent,
 }: AgendaViewProps) {
   const { t } = usePreferences();
-  const filtered = useMemo(() => {
-    const list = events
-      .filter((event) => {
-        const start = new Date(event.startAt);
-        if (Number.isNaN(start.getTime())) return false;
-        return focusDate ? isSameDay(start, focusDate) : new Date(event.endAt) >= startOfToday();
-      })
-      .sort((left, right) => new Date(left.startAt).getTime() - new Date(right.startAt).getTime());
-    return list;
-  }, [events, focusDate]);
 
   const grouped = useMemo(() => {
+    const todayMs = startOfTodayMs();
+    const matched: Array<{ event: CalendarEvent; start: Date; startMs: number }> = [];
+    for (const event of events) {
+      const start = parseEventDate(event.startAt);
+      const startMs = start.getTime();
+      if (Number.isNaN(startMs)) continue;
+      const endMs = parseEventDate(event.endAt).getTime();
+      if (Number.isNaN(endMs)) continue;
+      if (focusDate ? intersectsDay(event, focusDate) : endMs >= todayMs) {
+        matched.push({ event, start, startMs });
+      }
+    }
+    matched.sort((left, right) => left.startMs - right.startMs);
+
     const groups: Array<{ date: Date; events: CalendarEvent[] }> = [];
-    for (const event of filtered) {
-      const date = new Date(event.startAt);
+    for (const { event, start } of matched) {
+      const date = focusDate ?? start;
       const last = groups[groups.length - 1];
       if (last && isSameDay(last.date, date)) {
         last.events.push(event);
@@ -54,9 +60,9 @@ export function AgendaView({
       }
     }
     return groups;
-  }, [filtered]);
+  }, [events, focusDate]);
 
-  if (filtered.length === 0) {
+  if (grouped.length === 0) {
     return (
       <div className="view-placeholder">
         <EmptyState
@@ -75,81 +81,77 @@ export function AgendaView({
       {grouped.map((group) => (
         <section key={group.date.toISOString()} className="agenda-group">
           <header className="agenda-group__head">
-            <h3>
-              {new Intl.DateTimeFormat(locale, {
-                weekday: "long",
-                month: "long",
-                day: "numeric",
-              }).format(group.date)}
-            </h3>
-            <span>{t("courses.sessionCount", { count: group.events.length })}</span>
+            <h3>{formatDayHeading(group.date, locale)}</h3>
+            <span>{t("calendar.eventCount", { count: group.events.length })}</span>
           </header>
           <div className="agenda-group__list">
-            {group.events.map((event) => (
-              <article key={event.id} className={`agenda-row${event.completed ? " is-completed" : ""}`}>
-                {event.source !== "course" && event.source !== "academic" ? (
-                  <button
-                    type="button"
-                    className={`agenda-check${event.completed ? " is-checked" : ""}`}
-                    onClick={() => onToggleComplete(event)}
-                    aria-label={t("calendar.toggleComplete")}
-                    aria-pressed={event.completed}
-                  >
-                    {event.completed && <Icon name="check" size={13} />}
-                  </button>
-                ) : (
-                  <span className="agenda-check agenda-check--static" aria-hidden="true" />
-                )}
-                <span className={`event-dot event-dot--${event.eventType}`} />
-                <div className="agenda-row__copy">
-                  <h3>{event.title}</h3>
-                  <p>
-                    {event.allDay
-                      ? t("calendar.allDay")
-                      : `${new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(event.startAt))}–${new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(event.endAt))}`}
-                    {event.location ? ` · ${event.location}` : ""}
-                  </p>
-                  {event.description && <p className="agenda-row__description">{event.description}</p>}
-                </div>
-                <span className={`event-type-pill event-type-pill--${event.eventType}`}>
-                  {t(
-                    event.eventType === "course"
-                      ? "calendar.typeCourse"
-                      : event.eventType === "deadline"
-                        ? "calendar.typeDeadline"
-                        : event.eventType === "exam"
-                          ? "calendar.typeExam"
-                          : event.eventType === "holiday"
-                            ? "calendar.typeHoliday"
-                            : event.eventType === "special"
-                              ? "calendar.typeSpecial"
-                              : "calendar.typePersonal",
+            {group.events.map((event) => {
+              const editable =
+                event.source !== "canvas" && event.source !== "course" && event.source !== "academic";
+              const checkable = event.source !== "course" && event.source !== "academic";
+              return (
+                <article key={event.id} className={`agenda-row${event.completed ? " is-completed" : ""}`}>
+                  {checkable ? (
+                    <button
+                      type="button"
+                      className={`agenda-check${event.completed ? " is-checked" : ""}`}
+                      onClick={() => onToggleComplete(event)}
+                      aria-label={t("calendar.toggleComplete")}
+                      aria-pressed={event.completed}
+                    >
+                      {event.completed && <Icon name="check" size={13} />}
+                    </button>
+                  ) : (
+                    <span className="agenda-check agenda-check--static" aria-hidden="true" />
                   )}
-                </span>
-                {event.source !== "canvas" && event.source !== "course" && event.source !== "academic" && (
-                  <button
-                    type="button"
-                    className="icon-button icon-button--small agenda-delete"
-                    onClick={() => onEdit(event)}
-                    aria-label={t("calendar.editEvent")}
-                    title={t("calendar.editEvent")}
-                  >
-                    <Icon name="edit" size={14} />
-                  </button>
-                )}
-                {event.source !== "canvas" && event.source !== "course" && event.source !== "academic" && (
-                  <button
-                    type="button"
-                    className="icon-button icon-button--small agenda-delete"
-                    onClick={() => onDelete(event)}
-                    aria-label={t("calendar.deleteEvent")}
-                    title={t("calendar.deleteEvent")}
-                  >
-                    <Icon name="close" size={14} />
-                  </button>
-                )}
-              </article>
-            ))}
+                  <span className={`event-dot event-dot--${event.eventType}`} />
+                  <div className="agenda-row__copy">
+                    <h3>{event.title}</h3>
+                    <p>
+                      {event.allDay
+                        ? t("calendar.allDay")
+                        : `${formatTime(parseEventDate(event.startAt), locale)}–${formatTime(parseEventDate(event.endAt), locale)}`}
+                      {event.location ? ` · ${event.location}` : ""}
+                    </p>
+                    {event.description && <p className="agenda-row__description">{event.description}</p>}
+                  </div>
+                  {event.url && (
+                    <button
+                      type="button"
+                      className="btn btn--tonal btn--compact"
+                      onClick={() => void platformOpenExternalUrl(event.url!)}
+                      aria-label={t("canvas.openUrl")}
+                      title={event.url}
+                    >
+                      <Icon name="external-link" size={13} />
+                      {t("canvas.openUrl")}
+                    </button>
+                  )}
+                  {editable && (
+                    <button
+                      type="button"
+                      className="icon-button icon-button--small agenda-delete"
+                      onClick={() => onEdit(event)}
+                      aria-label={t("calendar.editEvent")}
+                      title={t("calendar.editEvent")}
+                    >
+                      <Icon name="edit" size={14} />
+                    </button>
+                  )}
+                  {editable && (
+                    <button
+                      type="button"
+                      className="icon-button icon-button--small agenda-delete"
+                      onClick={() => onDelete(event)}
+                      aria-label={t("calendar.deleteEvent")}
+                      title={t("calendar.deleteEvent")}
+                    >
+                      <Icon name="close" size={14} />
+                    </button>
+                  )}
+                </article>
+              );
+            })}
           </div>
         </section>
       ))}

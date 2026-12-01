@@ -40,6 +40,22 @@ export function specialTeachingDates(dates: SemesterDate[]): Set<string> {
   );
 }
 
+/** Dates that follow another weekday's timetable (e.g. Saturday makeup for Monday). */
+export function specialTeachingWeekdays(dates: SemesterDate[]): Map<string, Set<number>> {
+  const result = new Map<string, Set<number>>();
+  for (const entry of dates) {
+    if (entry.kind !== "special_teaching" || !entry.weekday || entry.weekday < 1 || entry.weekday > 7) {
+      continue;
+    }
+    for (const day of datesInRange(entry)) {
+      const weekdays = result.get(day) ?? new Set<number>();
+      weekdays.add(entry.weekday);
+      result.set(day, weekdays);
+    }
+  }
+  return result;
+}
+
 export function isHolidaySuppressed(
   date: string,
   holidays: Set<string>,

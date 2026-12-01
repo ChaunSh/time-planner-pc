@@ -8,7 +8,12 @@ import android.content.Intent
 import android.view.View
 import android.widget.RemoteViews
 import org.json.JSONObject
+import org.json.JSONArray
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Locale
+import java.util.TimeZone
+import java.util.Calendar
 
 class CoursePlannerWidgetProvider : AppWidgetProvider() {
     companion object {
@@ -26,7 +31,6 @@ class CoursePlannerWidgetProvider : AppWidgetProvider() {
             File(context.dataDir, "widget.json"),
             File(context.filesDir, "widget.json"),
             File(context.filesDir, "app_data/widget.json"),
-            File(context.getExternalFilesDir(null), "widget.json"),
         )
     }
 
@@ -36,12 +40,22 @@ class CoursePlannerWidgetProvider : AppWidgetProvider() {
         appWidgetIds: IntArray,
     ) {
         for (appWidgetId in appWidgetIds) {
-            appWidgetManager.updateAppWidget(appWidgetId, buildViews(context))
+            appWidgetManager.updateAppWidget(appWidgetId, buildViews(context, appWidgetId))
         }
     }
 
-    private fun buildViews(context: Context): RemoteViews {
+    private fun buildViews(context: Context, widgetId: Int): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.widget_course_planner)
+        fun openDate(viewId: Int, slot: Int, timestamp: Long) {
+            if (timestamp < 0L || timestamp > 4_102_444_800_000L) return
+            val intent = Intent(context, MainActivity::class.java).apply {
+                action = "com.courseplanner.desktop.WIDGET_OPEN"
+                putExtra("dateMillis", timestamp)
+                addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            }
+            views.setOnClickPendingIntent(viewId, PendingIntent.getActivity(context,
+                widgetId * 8 + slot, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+        }
         val launchIntent = Intent(context, MainActivity::class.java)
         val pendingIntent = PendingIntent.getActivity(
             context,
@@ -50,14 +64,23 @@ class CoursePlannerWidgetProvider : AppWidgetProvider() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         views.setOnClickPendingIntent(R.id.widget_root, pendingIntent)
+        val refresh = Intent(context, CoursePlannerWidgetProvider::class.java).apply {
+            action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
+            putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, AppWidgetManager.getInstance(context)
+                .getAppWidgetIds(android.content.ComponentName(context, CoursePlannerWidgetProvider::class.java)))
+        }
+        views.setOnClickPendingIntent(R.id.widget_refresh, PendingIntent.getBroadcast(
+            context, 0, refresh, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        ))
 
-        val snapshot = readSnapshot(context)
-        if (snapshot == null) {
+        val snapshot = readSnapshot(context)?.let { currentSnapshot(context, it) }
+        if (snapshot == null || isStale(context, snapshot)) {
             views.setTextViewText(R.id.widget_title, context.getString(R.string.widget_title))
-            views.setTextViewText(R.id.widget_next_label, context.getString(R.string.widget_empty))
+            views.setTextViewText(R.id.widget_next_label, context.getString(if (snapshot == null) R.string.widget_empty else R.string.widget_stale))
             views.setTextViewText(R.id.widget_next_title, "")
             views.setTextViewText(R.id.widget_next_meta, "")
             views.setTextViewText(R.id.widget_later, "")
+            views.setTextViewText(R.id.widget_later_second, "")
             views.setTextViewText(R.id.widget_deadline, "")
             views.setTextViewText(R.id.widget_semester, "")
             return views
@@ -75,6 +98,8 @@ class CoursePlannerWidgetProvider : AppWidgetProvider() {
             views.setTextViewText(R.id.widget_next_title, context.getString(R.string.widget_no_more))
             views.setTextViewText(R.id.widget_next_meta, "")
         } else {
+            openDate(R.id.widget_next_title, 1, next.optLong("startMillis", -1))
+            openDate(R.id.widget_next_meta, 1, next.optLong("startMillis", -1))
             views.setTextViewText(R.id.widget_next_label, context.getString(R.string.widget_next))
             views.setTextViewText(R.id.widget_next_title, next.optString("title", ""))
             val allDay = next.optBoolean("allDay", false)
@@ -87,25 +112,23 @@ class CoursePlannerWidgetProvider : AppWidgetProvider() {
         }
 
         val later = snapshot.optJSONArray("later")
-        val laterLines = mutableListOf<String>()
-        if (later != null) {
-            for (index in 0 until minOf(later.length(), 2)) {
-                val item = later.optJSONObject(index) ?: continue
+        val laterViews = intArrayOf(R.id.widget_later, R.id.widget_later_second)
+        for (index in laterViews.indices) {
+                val item = later?.optJSONObject(index)
+                val viewId = laterViews[index]
+                if (item == null) { views.setViewVisibility(viewId, View.GONE); continue }
                 val allDay = item.optBoolean("allDay", false)
                 val time = if (allDay) context.getString(R.string.widget_all_day) else item.optString("time", "")
-                laterLines.add("$time  ${item.optString("title", "")}")
-            }
+                views.setTextViewText(viewId, "$time  ${item.optString("title", "")}")
+                views.setViewVisibility(viewId, View.VISIBLE)
+                openDate(viewId, 2 + index, item.optLong("startMillis", -1))
         }
-        views.setTextViewText(R.id.widget_later, laterLines.joinToString("\n"))
-        views.setViewVisibility(
-            R.id.widget_later,
-            if (laterLines.isEmpty()) View.GONE else View.VISIBLE,
-        )
 
         val deadline = snapshot.optJSONObject("deadline")
         if (deadline == null) {
             views.setViewVisibility(R.id.widget_deadline, View.GONE)
         } else {
+            openDate(R.id.widget_deadline, 4, deadline.optLong("dueMillis", -1))
             views.setViewVisibility(R.id.widget_deadline, View.VISIBLE)
             views.setTextViewText(
                 R.id.widget_deadline,
@@ -115,8 +138,55 @@ class CoursePlannerWidgetProvider : AppWidgetProvider() {
         return views
     }
 
+    // Older snapshots do not have a forecast and cannot be safely refreshed.
+    private fun isStale(context: Context, snapshot: JSONObject): Boolean {
+        val generatedAt = snapshot.optString("generatedAt", "")
+        val timestamp = try {
+            SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply {
+                timeZone = TimeZone.getTimeZone("UTC")
+                isLenient = false
+            }.parse(generatedAt)?.time
+        } catch (_: Exception) {
+            null
+        } ?: return true
+        val dirty = File(context.dataDir, "widget-dirty")
+        return isForecastStale(System.currentTimeMillis(), timestamp, snapshot.optLong("validUntil", 0L),
+            if (dirty.isFile) dirty.lastModified() else null)
+    }
+
+    // The shared application projects recurrence and exceptions into a bounded
+    // forecast. Refilter it on every launcher update, even after app exit.
+    private fun currentSnapshot(context: Context, snapshot: JSONObject): JSONObject {
+        if (isStale(context, snapshot)) return snapshot
+        val now = System.currentTimeMillis()
+        val tomorrow = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+            add(Calendar.DAY_OF_MONTH, 1)
+        }.timeInMillis
+        val items = snapshot.optJSONArray("candidates") ?: return snapshot
+        val candidates = mutableListOf<JSONObject>()
+        for (index in 0 until items.length()) {
+            val item = items.optJSONObject(index) ?: continue
+            candidates.add(item)
+        }
+        val current = upcomingItems(candidates, now, tomorrow,
+            { it.optLong("startMillis", Long.MAX_VALUE) }, { it.optLong("endMillis", 0L) })
+        snapshot.put("next", current.firstOrNull() ?: JSONObject.NULL)
+        snapshot.put("later", JSONArray(current.drop(1).take(2)))
+        val deadlines = snapshot.optJSONArray("deadlines")
+        var nextDeadline: JSONObject? = null
+        if (deadlines != null) for (index in 0 until deadlines.length()) {
+            val item = deadlines.optJSONObject(index) ?: continue
+            val due = item.optLong("dueMillis", 0L)
+            if (due > now && (nextDeadline == null || due < nextDeadline.optLong("dueMillis"))) nextDeadline = item
+        }
+        snapshot.put("deadline", nextDeadline ?: JSONObject.NULL)
+        return snapshot
+    }
+
     private fun readSnapshot(context: Context): JSONObject? {
-        val file = snapshotFiles(context).firstOrNull { it.isFile } ?: return null
+        val file = snapshotFiles(context).filter { it.isFile }.maxByOrNull { it.lastModified() } ?: return null
         return try {
             JSONObject(file.readText())
         } catch (_: Exception) {

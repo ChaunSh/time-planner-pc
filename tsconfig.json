@@ -5,6 +5,9 @@
     "lib": ["ES2020", "DOM"],
     "module": "ESNext",
     "skipLibCheck": true,
+    "paths": {
+      "@platform": ["./src/platform/windows.tsx"]
+    },
 
     /* Bundler mode */
     "moduleResolution": "bundler",

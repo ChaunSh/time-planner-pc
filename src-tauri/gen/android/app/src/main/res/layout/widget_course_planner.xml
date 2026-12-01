@@ -17,7 +17,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="@string/widget_title"
-            android:textColor="#5B4BDB"
+            android:textColor="@color/widget_accent"
             android:textSize="11sp"
             android:textStyle="bold" />
 
@@ -30,8 +30,18 @@
             android:ellipsize="end"
             android:gravity="end"
             android:maxLines="1"
-            android:textColor="#6B6880"
+            android:textColor="@color/widget_muted"
             android:textSize="9sp" />
+
+        <TextView
+            android:id="@+id/widget_refresh"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:gravity="center"
+            android:contentDescription="@string/widget_refresh"
+            android:text="↻"
+            android:textColor="@color/widget_accent"
+            android:textSize="22sp" />
     </LinearLayout>
 
     <TextView
@@ -40,7 +50,7 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
         android:text="@string/widget_next"
-        android:textColor="#6B6880"
+        android:textColor="@color/widget_muted"
         android:textSize="9sp" />
 
     <TextView
@@ -50,7 +60,7 @@
         android:layout_marginTop="1dp"
         android:ellipsize="end"
         android:maxLines="1"
-        android:textColor="#1D1B2B"
+        android:textColor="@color/widget_text"
         android:textSize="18sp"
         android:textStyle="bold" />
 
@@ -60,7 +70,7 @@
         android:layout_height="wrap_content"
         android:ellipsize="end"
         android:maxLines="1"
-        android:textColor="#5B4BDB"
+        android:textColor="@color/widget_accent"
         android:textSize="11sp" />
 
     <TextView
@@ -70,7 +80,16 @@
         android:layout_marginTop="7dp"
         android:lineSpacingExtra="2dp"
         android:maxLines="3"
-        android:textColor="#3B3850"
+        android:textColor="@color/widget_body"
+        android:textSize="10sp" />
+
+    <TextView
+        android:id="@+id/widget_later_second"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:textColor="@color/widget_body"
         android:textSize="10sp" />
 
     <TextView
@@ -80,6 +99,6 @@
         android:layout_marginTop="7dp"
         android:ellipsize="end"
         android:maxLines="1"
-        android:textColor="#8B5A00"
+        android:textColor="@color/widget_due"
         android:textSize="9sp" />
 </LinearLayout>

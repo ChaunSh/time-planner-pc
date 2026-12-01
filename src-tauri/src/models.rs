@@ -223,6 +223,10 @@ pub struct SemesterDate {
     pub end_date: String,
     pub title: String,
     pub notes: Option<String>,
+    #[serde(default)]
+    pub teaching_week: Option<i64>,
+    #[serde(default)]
+    pub weekday: Option<i64>,
     pub created_at: String,
     pub updated_at: String,
 }
@@ -236,6 +240,8 @@ pub struct CreateSemesterDateInput {
     pub end_date: String,
     pub title: String,
     pub notes: Option<String>,
+    #[serde(default)]
+    pub weekday: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -305,6 +311,10 @@ pub struct SyncDeadline {
     pub all_day: bool,
     pub cancelled: bool,
     pub timezone: Option<String>,
+    #[serde(default)]
+    pub due_override_at: Option<String>,
+    #[serde(default)]
+    pub planned_at: Option<String>,
     pub last_synced_at: String,
     pub created_at: String,
     pub updated_at: String,
@@ -330,6 +340,27 @@ pub struct SyncBundle {
     pub schedule_exceptions: Vec<ScheduleException>,
     pub semester_dates: Vec<SemesterDate>,
     pub deletions: Vec<SyncDeletion>,
+    #[serde(default)]
+    pub ai_results: Vec<SyncAiResult>,
+}
+
+/// Deliberately excludes source identifiers, email data and raw model input/output.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SyncAiResult {
+    pub id: String,
+    pub kind: String,
+    pub title_zh: String,
+    pub title_en: String,
+    pub description_zh: String,
+    pub description_en: String,
+    pub location_zh: String,
+    pub location_en: String,
+    pub importance: String,
+    pub status: String,
+    pub start_at: Option<String>,
+    pub end_at: Option<String>,
+    pub updated_at: String,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -351,6 +382,7 @@ pub struct DeviceIdentity {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[allow(dead_code)]
 pub struct LanDiscovery {
     pub device_id: String,
     pub device_name: String,
@@ -361,6 +393,7 @@ pub struct LanDiscovery {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[allow(dead_code)]
 pub struct LanServerInfo {
     pub device_id: String,
     pub device_name: String,
@@ -385,6 +418,7 @@ pub struct LanPeer {
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[allow(dead_code)]
 pub struct PairLanInput {
     pub address: String,
     pub port: u16,
@@ -394,10 +428,12 @@ pub struct PairLanInput {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[allow(dead_code)]
 pub struct LanSyncResult {
     pub peer_id: String,
     pub synced_at: String,
     pub summary: SyncMergeSummary,
+    pub remote_summary: SyncMergeSummary,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -406,6 +442,16 @@ pub struct AiConfig {
     pub base_url: String,
     pub model: String,
     pub has_api_key: bool,
+    pub classification_rules: String,
+    pub temperature: f64,
+    pub timeout_seconds: u64,
+    pub max_retries: u32,
+    /// Opt-in background importance classification of newly cached mail.
+    pub auto_classify_email: bool,
+    /// Purpose value sent with every PDF upload to the Files API.
+    pub file_purpose: String,
+    /// Explicit confirmation that the selected model accepts file input.
+    pub multimodal_model: bool,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -414,6 +460,14 @@ pub struct SetAiConfigInput {
     pub base_url: String,
     pub model: String,
     pub api_key: Option<String>,
+    #[serde(default)]
+    pub classification_rules: Option<String>,
+    #[serde(default)] pub temperature: Option<f64>,
+    #[serde(default)] pub timeout_seconds: Option<u64>,
+    #[serde(default)] pub max_retries: Option<u32>,
+    #[serde(default)] pub auto_classify_email: Option<bool>,
+    #[serde(default)] pub file_purpose: Option<String>,
+    #[serde(default)] pub multimodal_model: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -432,6 +486,7 @@ pub struct ActivitySuggestion {
     pub created_at: String,
     pub reviewed_at: Option<String>,
     pub event_id: Option<String>,
+    pub bilingual_json: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -441,11 +496,26 @@ pub struct AnalyzeTextInput {
     pub source_ref: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AiAnalysisResult {
     pub run_id: String,
     pub suggestions: Vec<ActivitySuggestion>,
+    pub classification: AiClassification,
+    #[serde(default)]
+    pub cached: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AiClassification {
+    pub id: String,
+    pub source_kind: String,
+    pub source_ref: Option<String>,
+    pub importance: String,
+    pub reason_zh: String,
+    pub reason_en: String,
+    pub created_at: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -480,7 +550,10 @@ pub struct LanPeerRecord {    pub id: String,
     pub cert_pem: Option<String>,
     pub paired_at: String,
     pub last_synced_at: Option<String>,
+    /// Cursor of the last remote snapshot merged locally (receive cursor).
     pub sync_cursor: Option<String>,
+    /// Cursor asserted by the peer after it applied our last outgoing bundle.
+    pub sent_cursor: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -490,6 +563,16 @@ pub struct ImportSummary {
     pub imported_sessions: usize,
     pub skipped_courses: usize,
     pub warnings: Vec<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateTodoInput {
+    pub title: String,
+    pub course_name: Option<String>,
+    pub due_at: Option<String>,
+    pub planned_at: Option<String>,
+    pub description: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -505,7 +588,15 @@ pub struct CanvasDeadline {
     pub all_day: bool,
     pub cancelled: bool,
     pub timezone: Option<String>,
+    /// User override for the real deadline. Takes precedence over the feed.
+    pub due_override_at: Option<String>,
+    /// When the user plans to work on it; calendars display this instead.
+    pub planned_at: Option<String>,
     pub last_synced_at: String,
+    pub removed: bool,
+    pub auto_completed: bool,
+    pub is_manual: bool,
+    pub url: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]

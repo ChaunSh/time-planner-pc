@@ -1,0 +1,1095 @@
+/* =========================================================
+   Shared controls
+   ========================================================= */
+.btn {
+  display: inline-flex;
+  min-height: 48px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 20px;
+  border-radius: var(--shape-full);
+  font-size: 13px;
+  font-weight: 680;
+  line-height: 1;
+  transition:
+    transform var(--motion-spatial-fast),
+    border-radius var(--motion-spatial-fast),
+    box-shadow var(--motion-effects-default),
+    background var(--motion-effects-fast);
+}
+
+.btn:hover {
+  transform: translateY(-1px);
+}
+
+.btn:active {
+  border-radius: var(--shape-lg);
+  transform: translateY(0) scale(0.985);
+}
+
+.btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+  transform: none;
+}
+
+.btn--filled {
+  background: var(--primary);
+  color: var(--on-primary);
+  box-shadow: 0 10px 24px color-mix(in srgb, var(--primary) 24%, transparent);
+}
+
+.btn--filled:hover {
+  box-shadow: 0 14px 30px color-mix(in srgb, var(--primary) 30%, transparent);
+}
+
+.btn--tonal {
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+}
+
+.btn--text {
+  background: transparent;
+  color: var(--primary);
+}
+
+.btn--text:hover {
+  background: color-mix(in srgb, var(--primary) 8%, transparent);
+}
+
+.btn--compact {
+  min-height: 40px;
+  padding: 0 15px;
+  font-size: 12px;
+}
+
+.btn--full {
+  width: 100%;
+}
+
+.status-badge,
+.count-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 23px;
+  padding: 0 9px;
+  border-radius: var(--radius-full);
+  background: var(--surface-container-high);
+  color: var(--on-surface-variant);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+.status-badge--primary {
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+}
+
+.count-badge {
+  min-width: 24px;
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+}
+
+.banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 var(--space-8) 14px;
+  padding: 12px 16px;
+  border: 1px solid color-mix(in srgb, var(--error) 24%, transparent);
+  border-radius: var(--radius-md);
+  background: var(--error-container);
+  color: var(--on-error-container);
+  font-size: 13px;
+}
+
+.banner code {
+  overflow: hidden;
+  flex: 1;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  opacity: 0.75;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* =========================================================
+   Material 3 Expressive Form Controls
+   (Dropdowns, Date/Time Pickers, and Number Steppers)
+   ========================================================= */
+
+/* 1. M3E Dropdowns (<select>) */
+select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 38px !important;
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 75%, transparent);
+  border-radius: var(--shape-md);
+  background-color: var(--surface-container);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2346464f' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  background-size: 15px 15px;
+  color: var(--on-surface);
+  cursor: pointer;
+  outline: 0;
+  transition:
+    background-color var(--motion-effects-fast),
+    border-color var(--motion-effects-fast),
+    box-shadow var(--motion-effects-fast);
+}
+
+[data-theme="dark"] select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23c8c5d0' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+}
+
+select:hover:not(:disabled) {
+  background-color: var(--surface-container-high);
+  border-color: var(--outline);
+}
+
+select:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 18%, transparent);
+}
+
+select:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+select option,
+select optgroup {
+  background-color: var(--surface-container-low);
+  color: var(--on-surface);
+}
+
+select option:checked {
+  background-color: var(--primary-container);
+  color: var(--on-primary-container);
+}
+
+/* 2. M3E Date / Time / Datetime-local Pickers */
+input[type="date"],
+input[type="datetime-local"],
+input[type="time"] {
+  font-variant-numeric: tabular-nums;
+  border-radius: var(--shape-md);
+  transition:
+    background-color var(--motion-effects-fast),
+    border-color var(--motion-effects-fast),
+    box-shadow var(--motion-effects-fast);
+}
+
+input[type="date"]:hover:not(:disabled),
+input[type="datetime-local"]:hover:not(:disabled),
+input[type="time"]:hover:not(:disabled) {
+  border-color: var(--outline);
+}
+
+input[type="date"]::-webkit-datetime-edit,
+input[type="datetime-local"]::-webkit-datetime-edit,
+input[type="time"]::-webkit-datetime-edit {
+  padding: 0 2px;
+}
+
+input[type="date"]::-webkit-datetime-edit-year-field:focus,
+input[type="date"]::-webkit-datetime-edit-month-field:focus,
+input[type="date"]::-webkit-datetime-edit-day-field:focus,
+input[type="datetime-local"]::-webkit-datetime-edit-year-field:focus,
+input[type="datetime-local"]::-webkit-datetime-edit-month-field:focus,
+input[type="datetime-local"]::-webkit-datetime-edit-day-field:focus,
+input[type="datetime-local"]::-webkit-datetime-edit-hour-field:focus,
+input[type="datetime-local"]::-webkit-datetime-edit-minute-field:focus,
+input[type="datetime-local"]::-webkit-datetime-edit-ampm-field:focus,
+input[type="time"]::-webkit-datetime-edit-hour-field:focus,
+input[type="time"]::-webkit-datetime-edit-minute-field:focus,
+input[type="time"]::-webkit-datetime-edit-ampm-field:focus {
+  border-radius: 6px;
+  background-color: var(--primary-container);
+  color: var(--on-primary-container);
+  outline: 0;
+}
+
+input[type="date"]::-webkit-calendar-picker-indicator,
+input[type="datetime-local"]::-webkit-calendar-picker-indicator,
+input[type="time"]::-webkit-calendar-picker-indicator {
+  width: 18px;
+  height: 18px;
+  padding: 5px;
+  margin-left: 4px;
+  border-radius: var(--shape-full);
+  background-color: color-mix(in srgb, var(--primary-container) 78%, transparent);
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: 14px 14px;
+  cursor: pointer;
+  opacity: 0.92;
+  transition:
+    background-color var(--motion-effects-fast),
+    transform var(--motion-spatial-fast),
+    opacity var(--motion-effects-fast);
+}
+
+input[type="date"]::-webkit-calendar-picker-indicator:hover,
+input[type="datetime-local"]::-webkit-calendar-picker-indicator:hover,
+input[type="time"]::-webkit-calendar-picker-indicator:hover {
+  background-color: var(--primary-container);
+  opacity: 1;
+  transform: scale(1.06);
+}
+
+input[type="date"]::-webkit-calendar-picker-indicator:active,
+input[type="datetime-local"]::-webkit-calendar-picker-indicator:active,
+input[type="time"]::-webkit-calendar-picker-indicator:active {
+  transform: scale(0.94);
+}
+
+/* 3. M3E Number Steppers (<M3NumberInput> & numeric inputs) */
+input[type="number"] {
+  font-variant-numeric: tabular-nums;
+  -moz-appearance: textfield;
+}
+
+input[type="number"]::-webkit-outer-spin-button,
+input[type="number"]::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.m3-number-field {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 100%;
+}
+
+.m3-number-field input {
+  width: 100%;
+  padding-right: 40px !important;
+}
+
+.m3-number-steppers {
+  position: absolute;
+  right: 5px;
+  top: 50%;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 10px;
+  background: var(--surface-container-high);
+  transform: translateY(-50%);
+}
+
+.m3-number-step-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 15px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--on-surface-variant);
+  cursor: pointer;
+  transition:
+    background var(--motion-effects-fast),
+    color var(--motion-effects-fast),
+    transform var(--motion-spatial-fast);
+}
+
+.m3-number-step-btn:hover:not(:disabled) {
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+}
+
+.m3-number-step-btn:active:not(:disabled) {
+  transform: scale(0.9);
+}
+
+.m3-number-step-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+/* 4. M3E Custom Portal Select (<M3Select>) & Date/Time Picker (<M3DateTimePicker>) */
+@keyframes m3-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.m3-select-trigger,
+.m3-picker-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  height: 44px;
+  padding: 0 10px 0 13px;
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 75%, transparent);
+  border-radius: 13px;
+  background: var(--surface-container);
+  color: var(--on-surface);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  outline: 0;
+  transition:
+    background var(--motion-effects-fast),
+    border-color var(--motion-effects-fast),
+    box-shadow var(--motion-effects-fast);
+}
+
+.m3-select-trigger.is-compact {
+  width: auto;
+  min-width: 112px;
+  height: 32px;
+  padding: 0 10px 0 12px;
+  border-radius: var(--shape-full);
+  background: var(--surface-container-high);
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.m3-picker-trigger.is-compact {
+  height: 34px;
+  padding: 0 6px 0 10px;
+  border-radius: var(--shape-sm);
+  background: var(--surface-container-lowest);
+  font-size: 11px;
+}
+
+.m3-select-trigger:hover:not(:disabled),
+.m3-picker-trigger:hover:not(:disabled) {
+  background: var(--surface-container-high);
+  border-color: var(--outline);
+}
+
+.m3-select-trigger.is-open,
+.m3-select-trigger:focus-visible,
+.m3-picker-trigger.is-open,
+.m3-picker-trigger:focus-visible {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 18%, transparent);
+  outline: 0;
+}
+
+.m3-select-trigger:disabled,
+.m3-picker-trigger:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.m3-select-trigger__text,
+.m3-picker-trigger__text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.m3-picker-trigger.is-empty .m3-picker-trigger__text {
+  color: var(--on-surface-variant);
+  opacity: 0.78;
+}
+
+.m3-select-trigger__chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
+  border-radius: var(--shape-full);
+  color: var(--on-surface-variant);
+  transition: transform var(--motion-spatial-fast), background var(--motion-effects-fast);
+}
+
+.m3-select-trigger.is-open .m3-select-trigger__chevron {
+  transform: rotate(180deg);
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+}
+
+.m3-picker-trigger__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+  border-radius: var(--shape-full);
+  background: color-mix(in srgb, var(--primary-container) 78%, transparent);
+  color: var(--on-primary-container);
+  transition: background var(--motion-effects-fast), transform var(--motion-spatial-fast);
+}
+
+.m3-picker-trigger.is-compact .m3-picker-trigger__icon {
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
+}
+
+.m3-picker-trigger:hover:not(:disabled) .m3-picker-trigger__icon,
+.m3-picker-trigger.is-open .m3-picker-trigger__icon {
+  background: var(--primary-container);
+}
+
+/* M3E Select Portal Menu */
+.m3-select-menu {
+  position: fixed;
+  z-index: 2500;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 280px;
+  padding: 6px;
+  overflow-y: auto;
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 62%, transparent);
+  border-radius: 18px;
+  background: var(--surface-container-lowest);
+  box-shadow: 0 14px 36px rgb(0 0 0 / 22%), 0 2px 8px rgb(0 0 0 / 10%);
+  animation: m3-pop-in var(--motion-spatial-fast) both;
+}
+
+.m3-select-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--on-surface);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 560;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--motion-effects-fast), color var(--motion-effects-fast);
+}
+
+.m3-select-option span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.m3-select-option:hover:not(:disabled) {
+  background: var(--surface-container-high);
+}
+
+.m3-select-option.is-selected {
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+  font-weight: 700;
+}
+
+.m3-select-option:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* M3E Date / Time Portal Popover */
+.m3-picker-popover {
+  position: fixed;
+  z-index: 2500;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 62%, transparent);
+  border-radius: 24px;
+  background: var(--surface-container-lowest);
+  color: var(--on-surface);
+  box-shadow: 0 18px 44px rgb(0 0 0 / 24%), 0 3px 10px rgb(0 0 0 / 10%);
+  animation: m3-pop-in var(--motion-spatial-fast) both;
+}
+
+.m3-picker-popover--date {
+  width: 304px;
+}
+
+.m3-picker-popover--datetime-local {
+  width: 452px;
+}
+
+.m3-picker-popover--time {
+  width: 186px;
+}
+
+.m3-picker-body {
+  display: flex;
+  gap: 12px;
+}
+
+.m3-picker-cal {
+  display: flex;
+  flex: 1 1 276px;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.m3-picker-cal__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.m3-picker-month-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--shape-full);
+  background: var(--surface-container);
+  color: var(--on-surface);
+  font-size: 13px;
+  font-weight: 720;
+  cursor: pointer;
+  transition: background var(--motion-effects-fast);
+}
+
+.m3-picker-month-toggle:hover {
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+}
+
+.m3-picker-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.m3-picker-nav-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--shape-full);
+  background: var(--surface-container);
+  color: var(--on-surface-variant);
+  cursor: pointer;
+  transition: background var(--motion-effects-fast), color var(--motion-effects-fast);
+}
+
+.m3-picker-nav-btn:hover {
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+}
+
+.m3-picker-weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  text-align: center;
+  color: var(--on-surface-variant);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.m3-picker-days {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 3px;
+}
+
+.m3-picker-day {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 35px;
+  height: 34px;
+  margin: 0 auto;
+  padding: 0;
+  border: 1.5px solid transparent;
+  border-radius: var(--shape-full);
+  background: transparent;
+  color: var(--on-surface);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition:
+    background var(--motion-effects-fast),
+    color var(--motion-effects-fast),
+    transform var(--motion-spatial-fast);
+}
+
+.m3-picker-day:hover {
+  background: var(--surface-container-high);
+}
+
+.m3-picker-day.is-outside {
+  color: var(--on-surface-variant);
+  opacity: 0.36;
+}
+
+.m3-picker-day.is-today {
+  border-color: var(--primary);
+  color: var(--primary);
+  font-weight: 760;
+}
+
+.m3-picker-day.is-selected {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--on-primary);
+  font-weight: 760;
+  opacity: 1;
+}
+
+.m3-picker-day:active {
+  transform: scale(0.92);
+}
+
+/* Quick Year/Month Grid */
+.m3-picker-ym {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 4px 0;
+}
+
+.m3-picker-year-strip {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 4px;
+}
+
+.m3-picker-month-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.m3-picker-ym-pill {
+  height: 34px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--shape-full);
+  background: var(--surface-container);
+  color: var(--on-surface);
+  font-size: 12px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: background var(--motion-effects-fast), color var(--motion-effects-fast);
+}
+
+.m3-picker-ym-pill:hover {
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+}
+
+.m3-picker-ym-pill.is-selected {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+/* Time Columns */
+.m3-picker-time {
+  display: flex;
+  flex: 0 0 136px;
+  flex-direction: column;
+  gap: 6px;
+  padding-left: 12px;
+  border-left: 1px solid color-mix(in srgb, var(--outline-variant) 50%, transparent);
+}
+
+.m3-picker-popover--time .m3-picker-time {
+  flex: 1 1 auto;
+  padding-left: 0;
+  border-left: 0;
+}
+
+.m3-picker-time__head {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  text-align: center;
+  color: var(--on-surface-variant);
+  font-size: 11px;
+  font-weight: 720;
+}
+
+.m3-picker-time__cols {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.m3-picker-time__col {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  height: 224px;
+  padding: 2px;
+  overflow-y: auto;
+  border-radius: 14px;
+  background: var(--surface-container-low);
+}
+
+.m3-picker-time__cell {
+  flex: 0 0 auto;
+  height: 30px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--on-surface);
+  font-size: 12px;
+  font-weight: 620;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: background var(--motion-effects-fast), color var(--motion-effects-fast);
+}
+
+.m3-picker-time__cell:hover {
+  background: var(--surface-container-high);
+}
+
+.m3-picker-time__cell.is-selected {
+  background: var(--primary);
+  color: var(--on-primary);
+  font-weight: 760;
+}
+
+/* Picker Footer */
+.m3-picker-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid color-mix(in srgb, var(--outline-variant) 48%, transparent);
+}
+
+.m3-picker-footer__left {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.m3-picker-foot-btn {
+  height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--shape-full);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background var(--motion-effects-fast), transform var(--motion-spatial-fast);
+}
+
+.m3-picker-foot-btn--text {
+  background: transparent;
+  color: var(--on-surface-variant);
+}
+
+.m3-picker-foot-btn--text:hover {
+  background: var(--surface-container-high);
+  color: var(--on-surface);
+}
+
+.m3-picker-foot-btn--tonal {
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+}
+
+.m3-picker-foot-btn--filled {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.m3-picker-foot-btn:active {
+  transform: scale(0.95);
+}
+
+/* 5. M3E Custom Portal Color Picker (<M3ColorPicker>) */
+.m3-color-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  height: 44px;
+  padding: 0 8px 0 11px;
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 75%, transparent);
+  border-radius: 13px;
+  background: var(--surface-container);
+  color: var(--on-surface);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  outline: 0;
+  transition:
+    background var(--motion-effects-fast),
+    border-color var(--motion-effects-fast),
+    box-shadow var(--motion-effects-fast);
+}
+
+.m3-color-trigger:hover:not(:disabled) {
+  background: var(--surface-container-high);
+  border-color: var(--outline);
+}
+
+.m3-color-trigger.is-open,
+.m3-color-trigger:focus-visible {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 18%, transparent);
+  outline: 0;
+}
+
+.m3-color-trigger.is-open .m3-select-trigger__chevron {
+  transform: rotate(180deg);
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+}
+
+.m3-color-trigger__dot {
+  width: 22px;
+  height: 22px;
+  flex: 0 0 22px;
+  border-radius: var(--shape-full);
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 16%);
+}
+
+.m3-color-trigger__hex {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 680;
+  letter-spacing: 0.02em;
+  text-align: left;
+}
+
+.m3-color-popover {
+  position: fixed;
+  z-index: 2500;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 286px;
+  padding: 14px;
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 62%, transparent);
+  border-radius: 24px;
+  background: var(--surface-container-lowest);
+  color: var(--on-surface);
+  box-shadow: 0 18px 44px rgb(0 0 0 / 24%), 0 3px 10px rgb(0 0 0 / 10%);
+  animation: m3-pop-in var(--motion-spatial-fast) both;
+}
+
+.m3-color-swatches {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 6px;
+}
+
+.m3-color-swatch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  margin: 0 auto;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: var(--shape-full);
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 12%);
+  cursor: pointer;
+  transition: transform var(--motion-spatial-fast), box-shadow var(--motion-effects-fast);
+}
+
+.m3-color-swatch:hover {
+  transform: scale(1.12);
+}
+
+.m3-color-swatch.is-selected {
+  border-color: var(--surface-container-lowest);
+  box-shadow: 0 0 0 2px var(--primary);
+  transform: scale(1.06);
+}
+
+.m3-color-sv {
+  position: relative;
+  width: 100%;
+  height: 136px;
+  border-radius: 14px;
+  overflow: hidden;
+  cursor: crosshair;
+  touch-action: none;
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 10%);
+}
+
+.m3-color-sv__white {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to right, #ffffff, transparent);
+}
+
+.m3-color-sv__black {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to top, #000000, transparent);
+}
+
+.m3-color-sv__thumb {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  border: 2.5px solid #ffffff;
+  border-radius: var(--shape-full);
+  box-shadow: 0 2px 6px rgb(0 0 0 / 40%);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.m3-color-hue {
+  position: relative;
+  width: 100%;
+  height: 14px;
+  border-radius: var(--shape-full);
+  background: linear-gradient(
+    to right,
+    #ff0000 0%,
+    #ffff00 17%,
+    #00ff00 33%,
+    #00ffff 50%,
+    #0000ff 67%,
+    #ff00ff 83%,
+    #ff0000 100%
+  );
+  cursor: pointer;
+  touch-action: none;
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 10%);
+}
+
+.m3-color-hue__thumb {
+  position: absolute;
+  top: 50%;
+  width: 18px;
+  height: 18px;
+  border: 2.5px solid #ffffff;
+  border-radius: var(--shape-full);
+  box-shadow: 0 2px 6px rgb(0 0 0 / 35%);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.m3-color-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px solid color-mix(in srgb, var(--outline-variant) 48%, transparent);
+}
+
+.m3-color-hex-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 auto;
+  height: 32px;
+  padding: 0 8px 0 6px;
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 72%, transparent);
+  border-radius: var(--shape-full);
+  background: var(--surface-container);
+}
+
+.m3-color-hex-wrap .m3-color-trigger__dot {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+}
+
+.m3-color-hex-input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--on-surface);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 680;
+  letter-spacing: 0.03em;
+  outline: 0;
+}
+
+/* 6. M3E Expressive Switch */
+.m3-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 52px;
+  height: 32px;
+  flex: 0 0 52px;
+  padding: 3px;
+  border: 2px solid var(--outline);
+  border-radius: var(--shape-full);
+  background: var(--surface-container-highest);
+  cursor: pointer;
+  transition:
+    background var(--motion-effects-fast),
+    border-color var(--motion-effects-fast);
+}
+
+.m3-switch.is-checked {
+  border-color: var(--primary);
+  background: var(--primary);
+}
+
+.m3-switch:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.m3-switch__thumb {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: var(--shape-full);
+  background: var(--outline);
+  color: var(--primary);
+  transform: translateX(3px);
+  transition:
+    transform var(--motion-spatial-fast),
+    width var(--motion-spatial-fast),
+    height var(--motion-spatial-fast),
+    background var(--motion-effects-fast);
+}
+
+.m3-switch.is-checked .m3-switch__thumb {
+  width: 24px;
+  height: 24px;
+  background: var(--on-primary);
+  color: var(--primary);
+  transform: translateX(19px);
+}

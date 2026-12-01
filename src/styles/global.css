@@ -11,7 +11,7 @@ body,
 }
 
 html {
-  background: var(--surface);
+  background: var(--surface-container-low);
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -20,15 +20,23 @@ html {
 body {
   margin: 0;
   min-width: 320px;
-  background:
-    radial-gradient(1100px 720px at 88% -8%, color-mix(in srgb, var(--primary) 11%, transparent), transparent 62%),
-    radial-gradient(900px 620px at -8% 100%, color-mix(in srgb, var(--secondary) 8%, transparent), transparent 58%),
-    var(--surface);
+  /* M3E containment by tone: the page uses the same tonal surface as the title bar. */
+  background: var(--surface-container-low);
   color: var(--on-surface);
   font-family: var(--font-sans);
   font-size: 15px;
   line-height: 1.5;
   overflow-x: hidden;
+}
+
+.widget-html,
+.widget-body {
+  overflow: hidden;
+  background: transparent !important;
+}
+
+.widget-body #root {
+  min-height: 0;
 }
 
 button,

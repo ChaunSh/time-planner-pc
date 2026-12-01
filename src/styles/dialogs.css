@@ -1,0 +1,231 @@
+/* =========================================================
+   Dialog and form
+   ========================================================= */
+.dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  padding: 20px;
+  background: rgb(7 6 14 / 46%);
+  backdrop-filter: blur(8px);
+  overscroll-behavior: contain;
+  animation: backdrop-in var(--motion-fast) var(--ease-standard) both;
+}
+
+.dialog {
+  display: flex;
+  width: min(100%, 530px);
+  max-height: 88vh;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 55%, transparent);
+  border-radius: 30px;
+  background: var(--surface-container-lowest);
+  box-shadow: 0 30px 100px rgb(0 0 0 / 30%);
+  animation: dialog-in var(--motion-standard) var(--ease-expressive) both;
+}
+
+.dialog__header {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 24px 24px 0;
+}
+
+.dialog__icon {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  margin-bottom: 13px;
+  border-radius: 15px;
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+}
+
+.dialog__header h2 {
+  font-size: 24px;
+  font-weight: 760;
+  letter-spacing: -0.04em;
+}
+
+.dialog__header p {
+  max-width: 390px;
+  margin-top: 4px;
+  color: var(--on-surface-variant);
+  font-size: 12px;
+}
+
+.dialog__form {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  gap: 14px;
+  padding: 22px 24px 28px;
+  overflow-y: auto;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.field > span {
+  color: var(--on-surface-variant);
+  font-size: 11px;
+  font-weight: 680;
+}
+
+.field input {
+  width: 100%;
+  height: 44px;
+  padding: 0 13px;
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 70%, transparent);
+  border-radius: 13px;
+  background: var(--surface-container);
+  color: var(--on-surface);
+  font-size: 13px;
+  outline: 0;
+  transition:
+    border-color var(--motion-fast) var(--ease-standard),
+    box-shadow var(--motion-fast) var(--ease-standard);
+}
+
+.field input:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 16%, transparent);
+}
+
+.field-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.form-error {
+  padding: 10px 12px;
+  border-radius: 11px;
+  background: var(--error-container);
+  color: var(--on-error-container);
+  font-size: 12px;
+}
+
+.dialog__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+/* =========================================================
+   Loading, errors, placeholders
+   ========================================================= */
+.inline-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 42px;
+  color: var(--on-surface-variant);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.spinner {
+  width: 18px;
+  height: 18px;
+  border: 2px solid color-mix(in srgb, var(--primary) 18%, transparent);
+  border-top-color: var(--primary);
+  border-radius: 50%;
+  animation: spin 700ms linear infinite;
+}
+
+.runtime-error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 60px 30px;
+  text-align: center;
+}
+
+.runtime-error__icon {
+  display: grid;
+  width: 58px;
+  height: 58px;
+  place-items: center;
+  border-radius: 20px;
+  background: var(--error-container);
+  color: var(--on-error-container);
+}
+
+.runtime-error h2 {
+  font-size: 22px;
+  font-weight: 740;
+  letter-spacing: -0.03em;
+}
+
+.runtime-error p {
+  max-width: 500px;
+  color: var(--on-surface-variant);
+  font-size: 13px;
+}
+
+.runtime-error pre {
+  max-width: 100%;
+  overflow: auto;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--surface-container);
+  color: var(--error);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  text-align: left;
+}
+
+.runtime-error__hint {
+  font-size: 11px;
+  opacity: 0.75;
+}
+
+.view-placeholder {
+  padding: 20px;
+}
+
+.view-placeholder .empty-state {
+  min-height: 360px;
+}
+
+.agenda-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 15px 14px;
+  border-radius: 14px;
+}
+
+.agenda-row:hover {
+  background: var(--surface-container);
+}
+
+.agenda-row h3 {
+  font-size: 14px;
+  font-weight: 680;
+}
+
+.agenda-row p {
+  margin-top: 2px;
+  color: var(--on-surface-variant);
+  font-size: 11px;
+}
+
+.is-completed {
+  text-decoration: line-through;
+  opacity: 0.62;
+}

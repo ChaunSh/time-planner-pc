@@ -1,9 +1,17 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { listen } from "@tauri-apps/api/event";
+import { formatMonthDayWeekday, formatTime } from "../calendar/date";
 import { Icon } from "../components/Icon";
 import { useAppInfo } from "../hooks/useAppInfo";
 import { usePreferences } from "../i18n";
-import { api, errorMessage } from "../services/tauri";
-import type { ActivitySuggestion, AiConfig, AiRun, CachedMailSummary } from "../types";
+import { errorMessage } from "../services/tauri";
+import { winApi } from "../services/windowsApi";
+import type { ActivitySuggestion, AiClassification, AiConfig, AiRun, CachedMailSummary } from "../types";
+
+type SourceTab = "mail" | "text";
+type ReviewTab = "pending" | "reviewed" | "runs";
+type MailFilter = "all" | "unanalyzed" | "high";
+type Edit = { id: string; title: string; description: string; location: string; startAt: string; endAt: string };
 
 function formatRange(startAt: string, endAt: string, locale: string): string {
   const start = new Date(startAt);
@@ -11,62 +19,216 @@ function formatRange(startAt: string, endAt: string, locale: string): string {
   if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
     return `${startAt} – ${endAt}`;
   }
-  const date = new Intl.DateTimeFormat(locale, {
-    month: "short",
-    day: "numeric",
-    weekday: "short",
-  }).format(start);
-  const time = new Intl.DateTimeFormat(locale, {
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  });
-  return `${date} · ${time.format(start)}–${time.format(end)}`;
+  return `${formatMonthDayWeekday(start, locale)} · ${formatTime(start, locale)}–${formatTime(end, locale)}`;
 }
 
-export function AiPage({ onRefresh }: { onRefresh: () => Promise<void> | void }) {
+function localized(s: ActivitySuggestion, lang: "zh" | "en") {
+  try {
+    const v = JSON.parse(s.bilingualJson ?? "null");
+    return {
+      title: v?.title?.[lang] || s.title,
+      description: v?.description?.[lang] || s.description || "",
+      location: v?.location?.[lang] || s.location || "",
+      importance: v?.importance as string | undefined,
+    };
+  } catch {
+    return { title: s.title, description: s.description ?? "", location: s.location ?? "", importance: undefined };
+  }
+}
+
+function importanceClass(importance: string | undefined): string {
+  if (importance === "high") return "status-badge status-badge--error";
+  if (importance === "medium") return "status-badge status-badge--tertiary";
+  return "status-badge";
+}
+
+function isPersonalMicrosoftAccount(account: string | null): boolean {
+  if (!account) return false;
+  const lower = account.trim().toLowerCase();
+  return (
+    lower.endsWith("@outlook.com") ||
+    lower.endsWith("@hotmail.com") ||
+    lower.endsWith("@live.com") ||
+    lower.endsWith("@msn.com") ||
+    lower.includes("@outlook.") ||
+    lower.includes("@hotmail.") ||
+    lower.includes("@live.")
+  );
+}
+
+function extractEmailAddress(raw: string): string {
+  const angle = raw.match(/<([^<>\s]+@[^<>\s]+)>/);
+  if (angle?.[1]) return angle[1].trim();
+  const bare = raw.match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/);
+  return bare?.[0]?.trim() ?? "";
+}
+
+function buildOutlookInboxUrl(account: string | null): string {
+  return isPersonalMicrosoftAccount(account)
+    ? "https://outlook.live.com/mail/0/"
+    : "https://outlook.office.com/mail/";
+}
+
+function buildOutlookEmailUrl(email: CachedMailSummary, account: string | null): string {
+  const base = isPersonalMicrosoftAccount(account)
+    ? "https://outlook.live.com/mail/0/deeplink/search"
+    : "https://outlook.office.com/mail/deeplink/search";
+  const subject = (email.subject ?? "").replace(/["\r\n]+/g, " ").trim().slice(0, 120);
+  const sender = extractEmailAddress(email.from ?? "");
+  const parts: string[] = [];
+  if (subject) parts.push(`subject:"${subject}"`);
+  if (sender) parts.push(`from:${sender}`);
+  if (parts.length === 0) return buildOutlookInboxUrl(account);
+  return `${base}?query=${encodeURIComponent(parts.join(" "))}`;
+}
+
+export function AiPage({
+  onRefresh,
+  onOpenSettings,
+}: {
+  onRefresh: () => Promise<void> | void;
+  onOpenSettings?: () => void;
+}) {
   const { info } = useAppInfo();
   const { language, t } = usePreferences();
   const locale = language === "zh" ? "zh-CN" : "en-US";
+
   const [config, setConfig] = useState<AiConfig | null>(null);
-  const [showConfig, setShowConfig] = useState(false);
-  const [baseUrl, setBaseUrl] = useState("");
-  const [model, setModel] = useState("");
-  const [apiKey, setApiKey] = useState("");
-  const [text, setText] = useState("");
+  const [classifications, setClassifications] = useState<AiClassification[]>([]);
   const [suggestions, setSuggestions] = useState<ActivitySuggestion[]>([]);
   const [runs, setRuns] = useState<AiRun[]>([]);
   const [cachedMail, setCachedMail] = useState<CachedMailSummary[]>([]);
+  const [mailAccount, setMailAccount] = useState<string | null>(null);
+  const [analyzedUids, setAnalyzedUids] = useState<string[]>([]);
+
+  const [sourceTab, setSourceTab] = useState<SourceTab>("mail");
+  const [reviewTab, setReviewTab] = useState<ReviewTab>("pending");
+  const [mailFilter, setMailFilter] = useState<MailFilter>("all");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [text, setText] = useState("");
+
   const [busy, setBusy] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [analyzingUid, setAnalyzingUid] = useState<string | null>(null);
+  const [batchProgress, setBatchProgress] = useState<{ current: number; total: number } | null>(null);
+  const batchCancelRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [edit, setEdit] = useState<Edit | null>(null);
 
-  const load = async () => {
+  const loadWorkspace = useCallback(async (showSpinner = false) => {
+    if (showSpinner) setRefreshing(true);
     try {
-      const [nextConfig, nextSuggestions, nextRuns] = await Promise.all([
-        api.getAiConfig(),
-        api.listActivitySuggestions(),
-        api.listAiRuns(10),
+      const [nextConfig, nextSuggestions, nextRuns, nextClassifications, nextAnalyzed] = await Promise.all([
+        winApi.getAiConfig(),
+        winApi.listActivitySuggestions(),
+        winApi.listAiRuns(15),
+        winApi.listAiClassifications(),
+        winApi.listAnalyzedEmailUids().catch(() => [] as string[]),
       ]);
       setConfig(nextConfig);
-      setBaseUrl(nextConfig.baseUrl);
-      setModel(nextConfig.model);
       setSuggestions(nextSuggestions);
       setRuns(nextRuns);
-      void api
-        .listCachedMail()
-        .then((value) => setCachedMail(value.emails))
-        .catch(() => setCachedMail([]));
+      setClassifications(nextClassifications);
+      setAnalyzedUids(nextAnalyzed);
+      try {
+        const [mailValue, authValue] = await Promise.all([
+          winApi.listCachedMail(),
+          winApi.mailServiceCall<{ account?: string | null }>("auth_status").catch(() => null),
+        ]);
+        setCachedMail(mailValue.emails);
+        setMailAccount(authValue?.account ?? null);
+      } catch {
+        setCachedMail([]);
+      }
     } catch (cause) {
       setError(errorMessage(cause));
+    } finally {
+      if (showSpinner) setRefreshing(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     if (info?.platform !== "windows") return;
-    void load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    void loadWorkspace(false);
+  }, [info?.platform, loadWorkspace]);
+
+  useEffect(() => {
+    if (info?.platform !== "windows") return;
+    let active = true;
+    let unlisten: (() => void) | undefined;
+    void listen("ai-classification-updated", () => {
+      void winApi
+        .listAiClassifications()
+        .then((value) => {
+          if (active) setClassifications(value);
+        })
+        .catch(() => {});
+      void winApi
+        .listAiRuns(15)
+        .then((value) => {
+          if (active) setRuns(value);
+        })
+        .catch(() => {});
+    })
+      .then((stop) => {
+        if (active) unlisten = stop;
+        else stop();
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+      unlisten?.();
+    };
   }, [info?.platform]);
+
+  const localizedById = useMemo(() => {
+    const map = new Map<string, ReturnType<typeof localized>>();
+    for (const suggestion of suggestions) {
+      map.set(suggestion.id, localized(suggestion, language));
+    }
+    return map;
+  }, [suggestions, language]);
+
+  const analyzedUidSet = useMemo(() => new Set(analyzedUids), [analyzedUids]);
+
+  const classificationByUid = useMemo(() => {
+    const map = new Map<string, AiClassification>();
+    for (const item of classifications) {
+      if (item.sourceKind === "email" && item.sourceRef && !map.has(item.sourceRef)) {
+        map.set(item.sourceRef, item);
+      }
+    }
+    return map;
+  }, [classifications]);
+
+  const { pending, reviewed } = useMemo(() => {
+    const pendingItems: ActivitySuggestion[] = [];
+    const reviewedItems: ActivitySuggestion[] = [];
+    for (const item of suggestions) {
+      if (item.status === "pending") pendingItems.push(item);
+      else reviewedItems.push(item);
+    }
+    return { pending: pendingItems, reviewed: reviewedItems };
+  }, [suggestions]);
+
+  const unanalyzedEmails = useMemo(
+    () => cachedMail.filter((email) => email.hasBody && !analyzedUidSet.has(email.uid)),
+    [cachedMail, analyzedUidSet],
+  );
+
+  const filteredMail = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    return cachedMail.filter((email) => {
+      if (mailFilter === "unanalyzed" && analyzedUidSet.has(email.uid)) return false;
+      if (mailFilter === "high" && classificationByUid.get(email.uid)?.importance !== "high") return false;
+      if (!query) return true;
+      return (
+        (email.subject || "").toLowerCase().includes(query) ||
+        (email.from || "").toLowerCase().includes(query)
+      );
+    });
+  }, [cachedMail, mailFilter, searchQuery, analyzedUidSet, classificationByUid]);
 
   if (info?.platform !== "windows") {
     return (
@@ -78,6 +240,19 @@ export function AiPage({ onRefresh }: { onRefresh: () => Promise<void> | void })
       </section>
     );
   }
+
+  const refreshAnalysisLists = async () => {
+    const [nextSuggestions, nextRuns, nextClassifications, nextAnalyzed] = await Promise.all([
+      winApi.listActivitySuggestions(),
+      winApi.listAiRuns(15),
+      winApi.listAiClassifications(),
+      winApi.listAnalyzedEmailUids().catch(() => [] as string[]),
+    ]);
+    setSuggestions(nextSuggestions);
+    setRuns(nextRuns);
+    setClassifications(nextClassifications);
+    setAnalyzedUids(nextAnalyzed);
+  };
 
   const run = async (action: () => Promise<void>) => {
     setBusy(true);
@@ -91,253 +266,619 @@ export function AiPage({ onRefresh }: { onRefresh: () => Promise<void> | void })
     }
   };
 
-  const saveConfig = () =>
+  const analyzeText = () =>
     run(async () => {
-      const saved = await api.setAiConfig({
-        baseUrl,
-        model,
-        apiKey: apiKey.trim() ? apiKey.trim() : null,
-      });
-      setConfig(saved);
-      setApiKey("");
-      setShowConfig(false);
-      setNotice(t("ai.configSaved"));
-    });
-
-  const analyze = () =>
-    run(async () => {
-      const result = await api.analyzeText({ text });
-      setSuggestions(await api.listActivitySuggestions());
-      setRuns(await api.listAiRuns(10));
-      setNotice(t("ai.analyzed", { count: result.suggestions.length }));
-      if (result.suggestions.length === 0) {
+      const result = await winApi.analyzeText({ text });
+      await refreshAnalysisLists();
+      setNotice(
+        result.cached
+          ? t("ai.cacheHitCount", { count: result.suggestions.length })
+          : t("ai.analyzed", { count: result.suggestions.length }),
+      );
+      if (result.suggestions.length > 0) {
+        setReviewTab("pending");
+      } else {
         setText("");
       }
     });
 
   const analyzeEmail = (email: CachedMailSummary) =>
     run(async () => {
-      const result = await api.analyzeCachedEmail(email.uid);
-      setSuggestions(await api.listActivitySuggestions());
-      setRuns(await api.listAiRuns(10));
-      setNotice(t("ai.analyzed", { count: result.suggestions.length }));
+      setAnalyzingUid(email.uid);
+      try {
+        const result = await winApi.analyzeCachedEmail(email.uid);
+        await refreshAnalysisLists();
+        setNotice(
+          result.cached
+            ? t("ai.cacheHitCount", { count: result.suggestions.length })
+            : t("ai.analyzed", { count: result.suggestions.length }),
+        );
+        if (result.suggestions.length > 0) {
+          setReviewTab("pending");
+        }
+      } finally {
+        setAnalyzingUid(null);
+      }
     });
+
+  const analyzeAllUnanalyzed = async () => {
+    const targets = [...unanalyzedEmails];
+    if (targets.length === 0 || busy) return;
+    batchCancelRef.current = false;
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    let analyzedCount = 0;
+    let cachedCount = 0;
+    let suggestionCount = 0;
+    let failedCount = 0;
+    let lastError: string | null = null;
+    try {
+      for (let index = 0; index < targets.length; index += 1) {
+        if (batchCancelRef.current) break;
+        const email = targets[index];
+        setBatchProgress({ current: index + 1, total: targets.length });
+        setAnalyzingUid(email.uid);
+        try {
+          const result = await winApi.analyzeCachedEmail(email.uid);
+          if (result.cached) cachedCount += 1;
+          else analyzedCount += 1;
+          suggestionCount += result.suggestions.length;
+          await refreshAnalysisLists();
+        } catch (cause) {
+          failedCount += 1;
+          lastError = errorMessage(cause);
+        }
+      }
+      if (suggestionCount > 0) {
+        setReviewTab("pending");
+      }
+      if (failedCount > 0) {
+        setNotice(
+          t("ai.batchDoneWithErrors", {
+            analyzed: analyzedCount,
+            cached: cachedCount,
+            suggestions: suggestionCount,
+            failed: failedCount,
+          }),
+        );
+        if (lastError) setError(lastError);
+      } else {
+        setNotice(
+          t("ai.batchDone", {
+            analyzed: analyzedCount,
+            cached: cachedCount,
+            suggestions: suggestionCount,
+          }),
+        );
+      }
+    } finally {
+      setAnalyzingUid(null);
+      setBatchProgress(null);
+      batchCancelRef.current = false;
+      setBusy(false);
+    }
+  };
+
+  const openOutlookUrl = async (url: string) => {
+    try {
+      await winApi.openExternalUrl(url);
+    } catch (cause) {
+      setError(errorMessage(cause));
+    }
+  };
 
   const accept = (suggestion: ActivitySuggestion) =>
     run(async () => {
-      await api.acceptActivitySuggestion(suggestion.id);
-      setSuggestions(await api.listActivitySuggestions());
-      setNotice(t("ai.accepted", { title: suggestion.title }));
+      const copy = localizedById.get(suggestion.id) ?? localized(suggestion, language);
+      const values =
+        edit?.id === suggestion.id ? edit : { ...copy, startAt: suggestion.startAt, endAt: suggestion.endAt };
+      await winApi.acceptActivitySuggestionEdit(suggestion.id, {
+        title: values.title,
+        description: values.description,
+        location: values.location,
+        startAt: values.startAt,
+        endAt: values.endAt,
+        allDay: false,
+        eventType: "personal",
+      });
+      setSuggestions(await winApi.listActivitySuggestions());
+      setEdit(null);
+      setNotice(t("ai.accepted", { title: values.title }));
       await onRefresh();
     });
 
   const reject = (suggestion: ActivitySuggestion) =>
     run(async () => {
-      await api.rejectActivitySuggestion(suggestion.id);
-      setSuggestions(await api.listActivitySuggestions());
+      await winApi.rejectActivitySuggestion(suggestion.id);
+      setSuggestions(await winApi.listActivitySuggestions());
       setNotice(t("ai.rejected"));
     });
 
-  const pending = suggestions.filter((item) => item.status === "pending");
-  const reviewed = suggestions.filter((item) => item.status !== "pending");
-
   return (
-    <section className="page-section">
-      <div className="section-toolbar">
-        <div>
-          <span className="section-kicker">{t("nav.ai")}</span>
-          <h2>{t("ai.title")}</h2>
-          <p className="section-subtitle">{t("ai.subtitle")}</p>
-        </div>
-        <div className="section-toolbar__actions">
-          <span className={`status-badge${config?.hasApiKey ? " status-badge--primary" : ""}`}>
+    <section className="page-section ai-page">
+      <header className="ai-topbar">
+        <div className="ai-topbar__status">
+          <span className={`status-badge${config?.hasApiKey ? " status-badge--primary" : " status-badge--error"}`}>
             {config?.hasApiKey ? t("ai.keyConfigured") : t("ai.keyMissing")}
           </span>
-          <button className="btn btn--tonal btn--compact" type="button" onClick={() => setShowConfig((value) => !value)}>
-            <Icon name="settings" size={15} />
-            {t("ai.configure")}
-          </button>
+          {config?.model && <span className="status-badge">{config.model}</span>}
+          <span className="ai-topbar__meta">
+            {t("ai.cachedMail")} {cachedMail.length} · {t("ai.tabPending")} {pending.length}
+          </span>
         </div>
-      </div>
-
-      {showConfig && (
-        <div className="settings-card settings-card--wide" style={{ marginBottom: 16 }}>
-          <div className="settings-card__head">
-            <span className="settings-card__icon settings-card__icon--tertiary">
-              <Icon name="sparkles" size={20} />
-            </span>
-            <div>
-              <h2>{t("ai.providerTitle")}</h2>
-              <p>{t("ai.providerBody")}</p>
-            </div>
-          </div>
-          <div className="ai-config-grid">
-            <label className="field">
-              <span>{t("ai.baseUrl")}</span>
-              <input value={baseUrl} onChange={(event) => setBaseUrl(event.target.value)} spellCheck={false} />
-            </label>
-            <label className="field">
-              <span>{t("ai.model")}</span>
-              <input value={model} onChange={(event) => setModel(event.target.value)} spellCheck={false} />
-            </label>
-            <label className="field">
-              <span>{t("ai.apiKey")}</span>
-              <input
-                type="password"
-                value={apiKey}
-                onChange={(event) => setApiKey(event.target.value)}
-                placeholder={config?.hasApiKey ? t("ai.apiKeyKeep") : ""}
-                spellCheck={false}
-              />
-            </label>
-          </div>
+        <div className="ai-topbar__actions">
           <button
-            className="btn btn--filled btn--compact"
+            className="btn btn--tonal btn--compact"
             type="button"
-            onClick={() => void saveConfig()}
-            disabled={busy || !baseUrl.trim() || !model.trim()}
+            onClick={() => void openOutlookUrl(buildOutlookInboxUrl(mailAccount))}
           >
-            {t("ai.saveConfig")}
+            <Icon name="external-link" size={14} />
+            {t("ai.openOutlookInbox")}
+          </button>
+          <button
+            className="btn btn--tonal btn--compact"
+            type="button"
+            disabled={busy || refreshing}
+            onClick={() => void loadWorkspace(true)}
+          >
+            <Icon name="refresh" size={14} />
+            {t("ai.refreshMail")}
+          </button>
+          {onOpenSettings && (
+            <button
+              className={`btn ${config?.hasApiKey ? "btn--text" : "btn--filled"} btn--compact`}
+              type="button"
+              onClick={onOpenSettings}
+            >
+              <Icon name="settings" size={14} />
+              {t("ai.openSettings")}
+            </button>
+          )}
+        </div>
+      </header>
+
+      {notice && (
+        <div className="course-notice" role="status">
+          <Icon name="check" size={18} />
+          <span>{notice}</span>
+          <button
+            type="button"
+            className="icon-button icon-button--small"
+            onClick={() => setNotice(null)}
+            aria-label={t("common.close")}
+          >
+            <Icon name="close" size={15} />
           </button>
         </div>
       )}
 
-      <div className="ai-section-head">
-        <h3>{t("ai.cachedMail")}</h3>
-        <span className="status-badge">{cachedMail.length}</span>
-      </div>
-      {cachedMail.length === 0 ? (
-        <p className="rail-muted">{t("ai.noCachedMail")}</p>
-      ) : (
-        <div className="ai-mail-list">
-          {cachedMail.map((email) => (
-            <div key={email.uid} className="ai-mail-row">
-              <Icon name="mail" size={15} />
-              <div>
-                <strong>{email.subject || t("settings.mailNoSubject")}</strong>
-                <p>
-                  {email.from}
-                  {email.receivedAt ? ` · ${new Date(email.receivedAt).toLocaleString()}` : ""}
-                </p>
-              </div>
+      {error && (
+        <div className="banner banner--error" role="alert">
+          <span>{error}</span>
+          <button
+            type="button"
+            className="icon-button icon-button--small"
+            onClick={() => setError(null)}
+            aria-label={t("common.close")}
+          >
+            <Icon name="close" size={15} />
+          </button>
+        </div>
+      )}
+
+      <div className="ai-workspace">
+        {/* Left Pane: Cached Mail & Manual Text */}
+        <section className="ai-panel">
+          <div className="ai-panel__head">
+            <div className="ai-pill-tabs" role="tablist">
               <button
-                className="btn btn--tonal btn--compact"
                 type="button"
-                onClick={() => void analyzeEmail(email)}
-                disabled={busy || !email.hasBody}
+                role="tab"
+                aria-selected={sourceTab === "mail"}
+                className={`ai-pill-tabs__item${sourceTab === "mail" ? " is-active" : ""}`}
+                onClick={() => setSourceTab("mail")}
               >
-                {email.hasBody ? t("ai.analyzeEmail") : t("ai.noBody")}
+                <Icon name="mail" size={15} />
+                {t("ai.tabMail")}
+                <span className="ai-pill-tabs__count">{cachedMail.length}</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={sourceTab === "text"}
+                className={`ai-pill-tabs__item${sourceTab === "text" ? " is-active" : ""}`}
+                onClick={() => setSourceTab("text")}
+              >
+                <Icon name="sparkles" size={15} />
+                {t("ai.tabText")}
               </button>
             </div>
-          ))}
-        </div>
-      )}
 
-      <div className="ai-analyze-card">
-        <div className="ai-analyze-head">
-          <div>
-            <h3>{t("ai.analyzeTitle")}</h3>
-            <p>{t("ai.analyzeBody")}</p>
+            {sourceTab === "mail" && (
+              <button
+                type="button"
+                className="btn btn--filled btn--compact"
+                disabled={busy || unanalyzedEmails.length === 0 || !config?.hasApiKey}
+                onClick={() => void analyzeAllUnanalyzed()}
+              >
+                <Icon name="sparkles" size={14} />
+                {t("ai.analyzeAll", { count: unanalyzedEmails.length })}
+              </button>
+            )}
           </div>
-          <button
-            className="btn btn--filled"
-            type="button"
-            onClick={() => void analyze()}
-            disabled={busy || !text.trim()}
-          >
-            <Icon name="sparkles" size={16} />
-            {busy ? t("ai.analyzing") : t("ai.analyze")}
-          </button>
-        </div>
-        <textarea
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-          rows={5}
-          placeholder={t("ai.textPlaceholder")}
-          maxLength={20000}
-        />
-        <p className="rail-muted">{t("ai.privacyNote")}</p>
-      </div>
 
-      <div className="ai-section-head">
-        <h3>{t("ai.pending")}</h3>
-        <span className="status-badge">{pending.length}</span>
-      </div>
-      {pending.length === 0 ? (
-        <p className="rail-muted">{t("ai.noPending")}</p>
-      ) : (
-        <div className="ai-suggestion-grid">
-          {pending.map((suggestion) => (
-            <article key={suggestion.id} className="ai-suggestion-card">
-              <div className="ai-suggestion-head">
-                <strong>{suggestion.title}</strong>
-                <span className="status-badge">{Math.round(suggestion.confidence * 100)}%</span>
-              </div>
-              <p>{formatRange(suggestion.startAt, suggestion.endAt, locale)}</p>
-              {suggestion.location && <p className="rail-muted">{suggestion.location}</p>}
-              {suggestion.description && <p className="ai-suggestion-body">{suggestion.description}</p>}
-              <div className="ai-suggestion-actions">
-                <button className="btn btn--filled btn--compact" type="button" onClick={() => void accept(suggestion)} disabled={busy}>
-                  {t("ai.accept")}
-                </button>
-                <button className="btn btn--text btn--compact" type="button" onClick={() => void reject(suggestion)} disabled={busy}>
-                  {t("ai.reject")}
-                </button>
-              </div>
-            </article>
-          ))}
-        </div>
-      )}
-
-      {reviewed.length > 0 && (
-        <>
-          <div className="ai-section-head">
-            <h3>{t("ai.reviewed")}</h3>
-          </div>
-          <div className="ai-reviewed-list">
-            {reviewed.map((suggestion) => (
-              <div key={suggestion.id} className="ai-reviewed-row">
-                <Icon name={suggestion.status === "accepted" ? "check" : "close"} size={15} />
-                <div>
-                  <strong>{suggestion.title}</strong>
-                  <p>{formatRange(suggestion.startAt, suggestion.endAt, locale)}</p>
-                </div>
-                <span className="status-badge">
-                  {suggestion.status === "accepted" ? t("ai.statusAccepted") : t("ai.statusRejected")}
+          {batchProgress && (
+            <div className="ai-batch-bar" role="status">
+              <div className="ai-batch-bar__copy">
+                <span className="spinner ai-batch-bar__spinner" />
+                <span>
+                  {t("ai.batchProgress", {
+                    current: batchProgress.current,
+                    total: batchProgress.total,
+                  })}
                 </span>
               </div>
-            ))}
-          </div>
-        </>
-      )}
-
-      <div className="ai-section-head">
-        <h3>{t("ai.auditTitle")}</h3>
-        <span className="rail-muted">{t("ai.auditBody")}</span>
-      </div>
-      {runs.length === 0 ? (
-        <p className="rail-muted">{t("ai.noRuns")}</p>
-      ) : (
-        <div className="ai-run-list">
-          {runs.map((run) => (
-            <div key={run.id} className="ai-run-row">
-              <span className={`status-badge${run.status === "success" ? " status-badge--primary" : ""}`}>
-                {run.status}
-              </span>
-              <span>{run.model}</span>
-              <code>{run.promptSha256.slice(0, 12)}</code>
-              <small>{new Date(run.createdAt).toLocaleString()}</small>
+              <div className="ai-batch-bar__track" aria-hidden="true">
+                <div
+                  className="ai-batch-bar__fill"
+                  style={{ width: `${Math.round((batchProgress.current / batchProgress.total) * 100)}%` }}
+                />
+              </div>
+              <button
+                type="button"
+                className="btn btn--text btn--compact"
+                onClick={() => {
+                  batchCancelRef.current = true;
+                }}
+              >
+                {t("ai.batchStop")}
+              </button>
             </div>
-          ))}
-        </div>
-      )}
+          )}
 
-      {notice && <p className="form-success">{notice}</p>}
-      {error && (
-        <p className="form-error" role="alert">
-          {error}
-        </p>
-      )}
+          {sourceTab === "mail" ? (
+            <div className="ai-mail-pane">
+              <div className="ai-mail-controls">
+                <div className="ai-filter-chips" role="group">
+                  {(
+                    [
+                      ["all", t("ai.filterAll")],
+                      ["unanalyzed", t("ai.filterUnanalyzed")],
+                      ["high", t("ai.filterHigh")],
+                    ] as const
+                  ).map(([id, label]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      className={`ai-filter-chip${mailFilter === id ? " is-active" : ""}`}
+                      onClick={() => setMailFilter(id)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                <input
+                  className="ai-search-input"
+                  type="search"
+                  value={searchQuery}
+                  onChange={(event) => setSearchQuery(event.target.value)}
+                  placeholder={t("ai.searchMail")}
+                />
+              </div>
+
+              {filteredMail.length === 0 ? (
+                <div className="ai-pane-empty">
+                  <Icon name="mail" size={24} />
+                  <p>{t("ai.noCachedMail")}</p>
+                </div>
+              ) : (
+                <div className="ai-mail-list">
+                  {filteredMail.map((email) => {
+                    const classification = classificationByUid.get(email.uid);
+                    const isAnalyzed = analyzedUidSet.has(email.uid);
+                    const isRowBusy = analyzingUid === email.uid;
+                    return (
+                      <article
+                        key={email.uid}
+                        className={`ai-mail-card${isAnalyzed ? " is-analyzed" : ""}`}
+                      >
+                        <div className="ai-mail-card__body">
+                          <div className="ai-mail-card__badges">
+                            {classification && (
+                              <span className={importanceClass(classification.importance)}>
+                                {t(
+                                  classification.importance === "high"
+                                    ? "ai.high"
+                                    : classification.importance === "low"
+                                      ? "ai.low"
+                                      : "ai.medium",
+                                )}
+                              </span>
+                            )}
+                            {isAnalyzed && (
+                              <span className="status-badge status-badge--primary">
+                                {t("ai.analyzedBadge")}
+                              </span>
+                            )}
+                            {email.receivedAt && (
+                              <small className="ai-mail-card__time">
+                                {new Date(email.receivedAt).toLocaleString(locale)}
+                              </small>
+                            )}
+                          </div>
+                          <strong>{email.subject || t("settings.mailNoSubject")}</strong>
+                          <p className="ai-mail-card__from">{email.from}</p>
+                          {classification && (
+                            <p className="ai-mail-card__reason">
+                              {language === "zh" ? classification.reasonZh : classification.reasonEn}
+                            </p>
+                          )}
+                        </div>
+                        <div className="ai-mail-card__actions">
+                          <button
+                            className="btn btn--text btn--compact"
+                            type="button"
+                            title={t("ai.openOutlook")}
+                            onClick={() => void openOutlookUrl(buildOutlookEmailUrl(email, mailAccount))}
+                          >
+                            <Icon name="external-link" size={14} />
+                            {t("ai.openOutlook")}
+                          </button>
+                          <button
+                            className={`btn ${isAnalyzed ? "btn--text" : "btn--tonal"} btn--compact ai-mail-card__action`}
+                            type="button"
+                            onClick={() => void analyzeEmail(email)}
+                            disabled={busy || !email.hasBody}
+                          >
+                            <Icon name="sparkles" size={14} />
+                            {isRowBusy
+                              ? t("ai.analyzing")
+                              : !email.hasBody
+                                ? email.fetchStatus === "message_size_limit"
+                                  ? t("ai.mailTooLarge")
+                                  : t("ai.noBody")
+                                : t("ai.analyzeEmail")}
+                          </button>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="ai-text-pane">
+              <p className="ai-text-pane__hint">{t("ai.analyzeBody")}</p>
+              <textarea
+                className="ai-text-pane__input"
+                value={text}
+                onChange={(event) => setText(event.target.value)}
+                rows={10}
+                placeholder={t("ai.textPlaceholder")}
+                maxLength={20000}
+              />
+              <div className="ai-text-pane__footer">
+                <span className="rail-muted">{text.length} / 20000</span>
+                <button
+                  className="btn btn--filled"
+                  type="button"
+                  onClick={() => void analyzeText()}
+                  disabled={busy || !text.trim()}
+                >
+                  <Icon name="sparkles" size={16} />
+                  {busy ? t("ai.analyzing") : t("ai.analyze")}
+                </button>
+              </div>
+            </div>
+          )}
+        </section>
+
+        {/* Right Pane: Review Queue, Reviewed, Audit Runs */}
+        <aside className="ai-panel ai-panel--review">
+          <div className="ai-panel__head">
+            <h3 className="ai-panel__title">{t("ai.reviewQueue")}</h3>
+            <div className="ai-pill-tabs ai-pill-tabs--compact" role="tablist">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={reviewTab === "pending"}
+                className={`ai-pill-tabs__item${reviewTab === "pending" ? " is-active" : ""}`}
+                onClick={() => setReviewTab("pending")}
+              >
+                {t("ai.tabPending")}
+                <span className="ai-pill-tabs__count">{pending.length}</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={reviewTab === "reviewed"}
+                className={`ai-pill-tabs__item${reviewTab === "reviewed" ? " is-active" : ""}`}
+                onClick={() => setReviewTab("reviewed")}
+              >
+                {t("ai.tabReviewed")}
+                <span className="ai-pill-tabs__count">{reviewed.length}</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={reviewTab === "runs"}
+                className={`ai-pill-tabs__item${reviewTab === "runs" ? " is-active" : ""}`}
+                onClick={() => setReviewTab("runs")}
+              >
+                {t("ai.tabRuns")}
+              </button>
+            </div>
+          </div>
+
+          {reviewTab === "pending" && (
+            <div className="ai-review-list">
+              {pending.length === 0 ? (
+                <div className="ai-pane-empty">
+                  <Icon name="check" size={24} />
+                  <p>{t("ai.noPending")}</p>
+                </div>
+              ) : (
+                pending.map((suggestion) => {
+                  const visible = localizedById.get(suggestion.id) ?? localized(suggestion, language);
+                  const current = edit?.id === suggestion.id ? edit : null;
+                  return (
+                    <article key={suggestion.id} className="ai-suggestion-card">
+                      <div className="ai-suggestion-head">
+                        <strong>{visible.title}</strong>
+                        <div className="ai-suggestion-badges">
+                          {visible.importance && (
+                            <span className={importanceClass(visible.importance)}>
+                              {t(
+                                visible.importance === "high"
+                                  ? "ai.high"
+                                  : visible.importance === "low"
+                                    ? "ai.low"
+                                    : "ai.medium",
+                              )}
+                            </span>
+                          )}
+                          <span className="status-badge">{Math.round(suggestion.confidence * 100)}%</span>
+                        </div>
+                      </div>
+                      <p className="ai-suggestion-time">
+                        <Icon name="clock" size={12} />
+                        {formatRange(suggestion.startAt, suggestion.endAt, locale)}
+                      </p>
+                      {visible.location && (
+                        <p className="ai-suggestion-loc">
+                          <Icon name="pin" size={12} />
+                          {visible.location}
+                        </p>
+                      )}
+                      {visible.description && <p className="ai-suggestion-body">{visible.description}</p>}
+
+                      {current && (
+                        <div className="ai-suggestion-editor">
+                          {(["title", "location", "description", "startAt", "endAt"] as const).map((field) => (
+                            <label className="field" key={field}>
+                              <span>
+                                {t(
+                                  field === "title"
+                                    ? "ai.editTitle"
+                                    : field === "location"
+                                      ? "ai.editLocation"
+                                      : field === "description"
+                                        ? "ai.editDescription"
+                                        : field === "startAt"
+                                          ? "ai.editStart"
+                                          : "ai.editEnd",
+                                )}
+                              </span>
+                              <input
+                                value={current[field]}
+                                onChange={(event) => setEdit({ ...current, [field]: event.target.value })}
+                              />
+                            </label>
+                          ))}
+                          <p className="rail-muted">{t("ai.editTimeHelp")}</p>
+                        </div>
+                      )}
+
+                      <div className="ai-suggestion-actions">
+                        <button
+                          className="btn btn--filled btn--compact"
+                          type="button"
+                          onClick={() => void accept(suggestion)}
+                          disabled={busy}
+                        >
+                          <Icon name="check" size={14} />
+                          {t("ai.accept")}
+                        </button>
+                        <button
+                          className="btn btn--tonal btn--compact"
+                          type="button"
+                          disabled={busy}
+                          onClick={() =>
+                            setEdit(
+                              current
+                                ? null
+                                : {
+                                    id: suggestion.id,
+                                    title: visible.title,
+                                    description: visible.description,
+                                    location: visible.location,
+                                    startAt: suggestion.startAt,
+                                    endAt: suggestion.endAt,
+                                  },
+                            )
+                          }
+                        >
+                          {current ? t("common.cancel") : t("ai.edit")}
+                        </button>
+                        <button
+                          className="btn btn--text btn--compact"
+                          type="button"
+                          onClick={() => void reject(suggestion)}
+                          disabled={busy}
+                        >
+                          {t("ai.reject")}
+                        </button>
+                      </div>
+                    </article>
+                  );
+                })
+              )}
+            </div>
+          )}
+
+          {reviewTab === "reviewed" && (
+            <div className="ai-reviewed-list">
+              {reviewed.length === 0 ? (
+                <div className="ai-pane-empty">
+                  <p>{t("ai.noPending")}</p>
+                </div>
+              ) : (
+                reviewed.map((suggestion) => (
+                  <div key={suggestion.id} className="ai-reviewed-row">
+                    <Icon name={suggestion.status === "accepted" ? "check" : "close"} size={15} />
+                    <div>
+                      <strong>{(localizedById.get(suggestion.id) ?? localized(suggestion, language)).title}</strong>
+                      <p>{formatRange(suggestion.startAt, suggestion.endAt, locale)}</p>
+                    </div>
+                    <span
+                      className={`status-badge${suggestion.status === "accepted" ? " status-badge--primary" : ""}`}
+                    >
+                      {suggestion.status === "accepted" ? t("ai.statusAccepted") : t("ai.statusRejected")}
+                    </span>
+                  </div>
+                ))
+              )}
+            </div>
+          )}
+
+          {reviewTab === "runs" && (
+            <div className="ai-runs-pane">
+              <p className="rail-muted">{t("ai.auditBody")}</p>
+              {runs.length === 0 ? (
+                <div className="ai-pane-empty">
+                  <p>{t("ai.noRuns")}</p>
+                </div>
+              ) : (
+                <div className="ai-run-list">
+                  {runs.map((item) => (
+                    <div key={item.id} className="ai-run-row">
+                      <span
+                        className={`status-badge${item.status === "success" ? " status-badge--primary" : " status-badge--error"}`}
+                      >
+                        {item.status}
+                      </span>
+                      <span>{item.model}</span>
+                      <code>{item.promptSha256.slice(0, 10)}</code>
+                      <small>{new Date(item.createdAt).toLocaleString(locale)}</small>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </aside>
+      </div>
     </section>
   );
 }
