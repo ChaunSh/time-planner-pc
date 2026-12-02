@@ -50,9 +50,12 @@ pub struct CalendarEvent {
     pub completed: bool,
     pub location: Option<String>,
     pub description: Option<String>,
+    pub repeat_pattern: Option<String>,
+    pub repeat_until: Option<String>,
+    pub course_id: Option<String>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CreateEventInput {
     pub semester_id: Option<String>,
@@ -63,9 +66,15 @@ pub struct CreateEventInput {
     pub end_at: String,
     pub all_day: bool,
     pub event_type: String,
+    #[serde(default)]
+    pub repeat_pattern: Option<String>,
+    #[serde(default)]
+    pub repeat_until: Option<String>,
+    #[serde(default)]
+    pub course_id: Option<String>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateEventInput {
     pub id: String,
@@ -77,6 +86,12 @@ pub struct UpdateEventInput {
     pub end_at: String,
     pub all_day: bool,
     pub event_type: String,
+    #[serde(default)]
+    pub repeat_pattern: Option<String>,
+    #[serde(default)]
+    pub repeat_until: Option<String>,
+    #[serde(default)]
+    pub course_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -294,6 +309,12 @@ pub struct SyncEvent {
     pub event_type: String,
     pub completed: bool,
     pub source: String,
+    #[serde(default)]
+    pub repeat_pattern: Option<String>,
+    #[serde(default)]
+    pub repeat_until: Option<String>,
+    #[serde(default)]
+    pub course_id: Option<String>,
     pub created_at: String,
     pub updated_at: String,
 }
@@ -315,6 +336,14 @@ pub struct SyncDeadline {
     pub due_override_at: Option<String>,
     #[serde(default)]
     pub planned_at: Option<String>,
+    #[serde(default)]
+    pub removed: bool,
+    #[serde(default)]
+    pub auto_completed: bool,
+    #[serde(default)]
+    pub auto_complete_suppressed: bool,
+    #[serde(default)]
+    pub source_url: Option<String>,
     pub last_synced_at: String,
     pub created_at: String,
     pub updated_at: String,

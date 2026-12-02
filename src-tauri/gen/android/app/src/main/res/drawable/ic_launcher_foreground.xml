@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Left binder tab -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M42.5,27h0a3,3 0,0 1,3 3v8a3,3 0,0 1,-3 3h0a3,3 0,0 1,-3 -3v-8a3,3 0,0 1,3 -3z" />
+    <!-- Right binder tab -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M65.5,27h0a3,3 0,0 1,3 3v8a3,3 0,0 1,-3 3h0a3,3 0,0 1,-3 -3v-8a3,3 0,0 1,3 -3z" />
+    <!-- Rounded calendar body -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M38,34h32a10,10 0,0 1,10 10v26a10,10 0,0 1,-10 10h-32a10,10 0,0 1,-10 -10v-26a10,10 0,0 1,10 -10z" />
+    <!-- Primary schedule bar -->
+    <path
+        android:fillColor="#FF4F46E5"
+        android:pathData="M40.5,46h27a3.25,3.25 0,0 1,0 6.5h-27a3.25,3.25 0,0 1,0 -6.5z" />
+    <!-- Secondary schedule bar -->
+    <path
+        android:fillColor="#FF818CF8"
+        android:pathData="M40.5,58h15a3.25,3.25 0,0 1,0 6.5h-15a3.25,3.25 0,0 1,0 -6.5z" />
+    <!-- Accent dot -->
+    <path
+        android:fillColor="#FF0D9488"
+        android:pathData="M67.5,61.25m-3.6,0a3.6,3.6 0,1 1,7.2 0a3.6,3.6 0,1 1,-7.2 0" />
+</vector>

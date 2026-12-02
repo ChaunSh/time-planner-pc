@@ -52,7 +52,7 @@ pub fn init(app: &tauri::AppHandle) {
     }
 }
 
-#[cfg(target_os = "windows")]
+#[cfg(any(target_os = "windows", target_os = "android"))]
 pub fn available() -> bool {
     true
 }
@@ -281,6 +281,21 @@ mod migration_tests {
         assert_eq!(migration_action(Some("new"), Some("old")), Conflict);
     }
 }
+#[cfg(target_os = "android")]
+pub fn set_canvas_feed_url(url: &str) -> Result<(), String> {
+    android_lan::set("canvas-calendar-feed-url", url)
+}
+
+#[cfg(target_os = "android")]
+pub fn get_canvas_feed_url() -> Result<Option<String>, String> {
+    android_lan::get("canvas-calendar-feed-url")
+}
+
+#[cfg(target_os = "android")]
+pub fn clear_canvas_feed_url() -> Result<(), String> {
+    android_lan::delete("canvas-calendar-feed-url")
+}
+
 #[cfg(target_os = "android")]
 pub fn set_named_secret(name: &str, value: &str) -> Result<(), String> { android_lan::set(name, value) }
 #[cfg(target_os = "android")]

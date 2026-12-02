@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Icon } from "./Icon";
 import { M3NumberInput } from "./M3NumberInput";
+import { M3Switch } from "./M3Switch";
 import { useAppInfo } from "../hooks/useAppInfo";
 import { usePreferences } from "../i18n";
 import { errorMessage } from "../services/tauri";
@@ -127,17 +128,20 @@ export function AiSettingsCard() {
           </label>
         </div>
 
-        <label className="ai-settings-toggle">
-          <input
-            type="checkbox"
-            checked={multimodalModel}
-            onChange={(event) => setMultimodalModel(event.currentTarget.checked)}
-          />
+        <div
+          className="ai-settings-toggle"
+          onClick={() => setMultimodalModel((prev) => !prev)}
+        >
           <span>
             <strong>{t("ai.multimodalModel")}</strong>
             <small>{t("ai.multimodalHelp")}</small>
           </span>
-        </label>
+          <M3Switch
+            checked={multimodalModel}
+            label={t("ai.multimodalModel")}
+            onChange={setMultimodalModel}
+          />
+        </div>
 
         <div className="ai-config-grid">
           <label className="field">
@@ -181,17 +185,20 @@ export function AiSettingsCard() {
           />
         </label>
 
-        <label className="ai-settings-toggle">
-          <input
-            type="checkbox"
-            checked={autoClassifyEmail}
-            onChange={(event) => setAutoClassifyEmail(event.currentTarget.checked)}
-          />
+        <div
+          className="ai-settings-toggle"
+          onClick={() => setAutoClassifyEmail((prev) => !prev)}
+        >
           <span>
             <strong>{t("ai.autoClassify")}</strong>
             <small>{t("ai.autoClassifyHelp")}</small>
           </span>
-        </label>
+          <M3Switch
+            checked={autoClassifyEmail}
+            label={t("ai.autoClassify")}
+            onChange={setAutoClassifyEmail}
+          />
+        </div>
 
         <div className="ai-settings-footer">
           <button

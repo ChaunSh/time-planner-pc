@@ -41,7 +41,11 @@ export type IconName =
   | "sliders"
   | "corners"
   | "layer-desktop"
-  | "layer-normal";
+  | "layer-normal"
+  | "bell"
+  | "qr-code"
+  | "flag"
+  | "award";
 
 const paths: Record<IconName, ReactNode> = {
   calendar: (
@@ -253,6 +257,32 @@ const paths: Record<IconName, ReactNode> = {
     <>
       <rect x="4" y="6" width="16" height="12" rx="2.5" />
       <path d="M4 10h16" />
+    </>
+  ),
+  bell: (
+    <>
+      <path d="M6.5 9.5a5.5 5.5 0 1 1 11 0c0 4.5 2 6 2 6H4.5s2-1.5 2-6Z" />
+      <path d="M10 19a2.2 2.2 0 0 0 4 0" />
+    </>
+  ),
+  "qr-code": (
+    <>
+      <rect x="3.5" y="3.5" width="6.5" height="6.5" rx="1.2" />
+      <rect x="14" y="3.5" width="6.5" height="6.5" rx="1.2" />
+      <rect x="3.5" y="14" width="6.5" height="6.5" rx="1.2" />
+      <path d="M14 14h2.5v2.5H14zM18 14h2.5v2.5M14 18.5h6.5v2" />
+    </>
+  ),
+  flag: (
+    <>
+      <path d="M5 4v17" />
+      <path d="M5 5h12.5l-2.5 4.5 2.5 4.5H5" />
+    </>
+  ),
+  award: (
+    <>
+      <circle cx="12" cy="9" r="5.5" />
+      <path d="m8.5 13.5-1.5 7 5-2.5 5 2.5-1.5-7" />
     </>
   ),
 };

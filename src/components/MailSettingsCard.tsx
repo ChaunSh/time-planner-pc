@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { listen } from "@tauri-apps/api/event";
 import { Icon } from "./Icon";
 import { M3NumberInput } from "./M3NumberInput";
+import { M3Switch } from "./M3Switch";
 import { useAppInfo } from "../hooks/useAppInfo";
 import { usePreferences } from "../i18n";
 import { errorMessage } from "../services/tauri";
@@ -41,38 +43,71 @@ export function MailSettingsCard() {
 
   const mountedRef = useRef(true);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (): Promise<boolean> => {
     try {
       const nextStatus = await winApi.mailServiceStatus();
-      if (!mountedRef.current) return;
+      if (!mountedRef.current) return false;
       setStatus(nextStatus);
-      if (!nextStatus.running) return;
-      const [nextConfig, nextAuth, nextRetention, nextCacheStats, nextSyncStatus] =
-        await Promise.all([
+      if (!nextStatus.running) return false;
+      const [configRes, authRes, retentionRes, cacheRes, syncRes] =
+        await Promise.allSettled([
           winApi.mailServiceCall<MailConfig>("get_config"),
           winApi.mailServiceCall<MailAuthStatus>("auth_status"),
           winApi.mailServiceCall<MailRetention>("get_retention"),
           winApi.mailServiceCall<MailCacheStats>("cache_stats"),
           winApi.mailServiceCall<MailSyncStatus>("get_sync_status"),
         ]);
-      if (!mountedRef.current) return;
-      setConfig(nextConfig);
-      setAuth(nextAuth);
-      setRetention(nextRetention);
-      setCacheStats(nextCacheStats);
-      setSyncStatus(nextSyncStatus);
+      if (!mountedRef.current) return true;
+      if (configRes.status === "fulfilled") setConfig(configRes.value);
+      if (authRes.status === "fulfilled") setAuth(authRes.value);
+      if (retentionRes.status === "fulfilled") setRetention(retentionRes.value);
+      if (cacheRes.status === "fulfilled") setCacheStats(cacheRes.value);
+      if (syncRes.status === "fulfilled") setSyncStatus(syncRes.value);
+      const firstError = [configRes, authRes, retentionRes, cacheRes, syncRes].find(
+        (item): item is PromiseRejectedResult => item.status === "rejected",
+      );
+      if (firstError) {
+        setError(errorMessage(firstError.reason));
+      } else {
+        setError(null);
+      }
+      return true;
     } catch (cause) {
       if (mountedRef.current) setError(errorMessage(cause));
+      return false;
     }
   }, []);
 
   useEffect(() => {
     mountedRef.current = true;
-    if (info?.platform === "windows") {
-      void load();
-    }
+    if (info?.platform !== "windows") return;
+    let disposed = false;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    let unlisten: (() => void) | undefined;
+
+    const loadWithBootRetry = async (remainingAttempts: number) => {
+      const running = await load();
+      if (disposed || running || remainingAttempts <= 0) return;
+      retryTimer = setTimeout(() => {
+        void loadWithBootRetry(remainingAttempts - 1);
+      }, 700);
+    };
+
+    void loadWithBootRetry(6);
+    void listen("mail-service-started", () => {
+      if (!disposed) void load();
+    })
+      .then((stop) => {
+        if (disposed) stop();
+        else unlisten = stop;
+      })
+      .catch(() => {});
+
     return () => {
+      disposed = true;
       mountedRef.current = false;
+      if (retryTimer) clearTimeout(retryTimer);
+      unlisten?.();
     };
   }, [info?.platform, load]);
 
@@ -375,19 +410,27 @@ export function MailSettingsCard() {
                 }
               />
             </label>
-            <label className="mail-toggle">
-              <input
-                type="checkbox"
+            <div
+              className="mail-toggle switch-inline-row"
+              onClick={() =>
+                setRetention({
+                  ...(retention ?? { emailRetentionDays: 30, rawAiRetentionDays: 30, automaticCleanup: true }),
+                  automaticCleanup: !(retention?.automaticCleanup ?? true),
+                })
+              }
+            >
+              <span>{t("settings.mailAutoCleanup")}</span>
+              <M3Switch
                 checked={retention?.automaticCleanup ?? true}
-                onChange={(event) =>
+                label={t("settings.mailAutoCleanup")}
+                onChange={(checked) =>
                   setRetention({
                     ...(retention ?? { emailRetentionDays: 30, rawAiRetentionDays: 30, automaticCleanup: true }),
-                    automaticCleanup: event.target.checked,
+                    automaticCleanup: checked,
                   })
                 }
               />
-              <span>{t("settings.mailAutoCleanup")}</span>
-            </label>
+            </div>
           </div>
           <div className="mail-retention-actions">
             <button className="btn btn--tonal btn--compact" type="button" onClick={() => void saveRetention()} disabled={busy}>

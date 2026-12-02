@@ -40,3 +40,8 @@ tests/**/obj/
 src-tauri/resources/mail-service/*
 !src-tauri/resources/mail-service/README.txt
 
+# Android local release signing material
+src-tauri/gen/android/key.properties
+src-tauri/gen/android/*.jks
+src-tauri/gen/android/*.keystore
+

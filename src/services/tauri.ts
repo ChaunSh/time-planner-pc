@@ -20,6 +20,8 @@ import type {
   LanServerInfo,
   LanSyncResult,
   PairLanInput,
+  ReminderEvent,
+  ReminderSettings,
   ScheduleException,
   Semester,
   SemesterDate,
@@ -124,6 +126,15 @@ export const api = {
   getCanvasAutoComplete: () => invoke<boolean>("get_canvas_auto_complete"),
   setCanvasAutoComplete: (enabled: boolean) =>
     invoke<number>("set_canvas_auto_complete", { enabled }),
+  getReminderSettings: () => invoke<ReminderSettings>("get_reminder_settings"),
+  setReminderSettings: (settings: ReminderSettings) =>
+    invoke<ReminderSettings>("set_reminder_settings", { settings }),
+  syncReminderSchedule: (events: ReminderEvent[], language: "zh" | "en") =>
+    invoke<void>("sync_reminder_schedule", { events, language }),
+  sendTestNotification: (language: "zh" | "en") =>
+    invoke<boolean>("send_test_notification", { language }),
+  notificationPermissionStatus: () => invoke<boolean>("notification_permission_status"),
+  requestNotificationPermission: () => invoke<boolean>("request_notification_permission"),
 };
 
 export function errorMessage(error: unknown): string {

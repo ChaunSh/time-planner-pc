@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { Icon } from "./Icon";
 import { M3Select } from "./M3Select";
+import { M3Switch } from "./M3Switch";
 import { formatDeadlineTime } from "../calendar/date";
 import { usePreferences } from "../i18n";
 import { api, errorMessage } from "../services/tauri";
@@ -345,17 +346,20 @@ export function WidgetSettingsCard() {
               </div>
             )}
 
-            <label className="widget-settings-sync-toggle">
-              <input
-                type="checkbox"
-                checked={todoConfig.syncContent}
-                onChange={(event) => void updateTodoConfig({ syncContent: event.target.checked })}
-              />
+            <div
+              className="widget-settings-sync-toggle"
+              onClick={() => void updateTodoConfig({ syncContent: !todoConfig.syncContent })}
+            >
               <div>
                 <strong>{t("widget.syncToggle")}</strong>
                 <p>{t("settings.widgetSyncHint")}</p>
               </div>
-            </label>
+              <M3Switch
+                checked={todoConfig.syncContent}
+                label={t("widget.syncToggle")}
+                onChange={(checked) => void updateTodoConfig({ syncContent: checked })}
+              />
+            </div>
           </div>
 
           {todoConfig.mode !== "auto" && (

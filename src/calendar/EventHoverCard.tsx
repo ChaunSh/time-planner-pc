@@ -7,6 +7,7 @@ import { formatDayHeading, formatTime, parseEventDate } from "./date";
 
 const typeKeys = {
   personal: "calendar.typePersonal",
+  activity: "calendar.typeActivity",
   course: "calendar.typeCourse",
   deadline: "calendar.typeDeadline",
   exam: "calendar.typeExam",

@@ -60,10 +60,17 @@ export function MonthCalendar({ month, events, onSelectDate }: MonthCalendarProp
 
   const weekdays = useMemo(
     () =>
-      Array.from({ length: 7 }, (_, index) =>
-        formatWeekdayShort(new Date(2026, 8, 7 + index), locale),
-      ),
-    [locale],
+      Array.from({ length: 7 }, (_, index) => {
+        const sample = new Date(2026, 8, 7 + index);
+        if (mobile) {
+          if (language === "zh") {
+            return ["一", "二", "三", "四", "五", "六", "日"][index];
+          }
+          return new Intl.DateTimeFormat(locale, { weekday: "narrow" }).format(sample);
+        }
+        return formatWeekdayShort(sample, locale);
+      }),
+    [locale, language, mobile],
   );
 
   const cells = useMemo(

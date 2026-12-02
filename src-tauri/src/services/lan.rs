@@ -87,6 +87,10 @@ pub struct LanRuntime {
     outbound: tokio::sync::Mutex<()>,
     #[cfg(target_os = "windows")]
     server_lifecycle: tokio::sync::Mutex<()>,
+    /// Serializes concurrent `/sync` requests from multiple Android devices so
+    /// each client's merge + authoritative revision export + echo runs atomically
+    /// without torn snapshots or interleaving.
+    sync_gate: tokio::sync::Mutex<()>,
     pairing: Mutex<Option<PairingCode>>,
     status: Mutex<Option<LanStatus>>,
     handle: Mutex<Option<Handle<SocketAddr>>>,
@@ -299,19 +303,140 @@ fn merge_echo_bundle(target: &mut SyncBundle, echo: SyncBundle) {
     }
 }
 
-fn local_addresses_with_ip(detected_ip: Option<std::net::IpAddr>) -> Vec<String> {
-    let mut addresses = vec!["127.0.0.1".to_string()];
-    if let Some(ip) = detected_ip {
-        let value = ip.to_string();
-        if !addresses.contains(&value) {
-            addresses.push(value);
+fn is_virtual_or_vpn_interface(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    const EXCLUDED: &[&str] = &[
+        "vethernet",
+        "wsl",
+        "hyper-v",
+        "docker",
+        "vmware",
+        "virtualbox",
+        "vbox",
+        "clash",
+        "mihomo",
+        "sing-box",
+        "singbox",
+        "wintun",
+        "wireguard",
+        "tailscale",
+        "zerotier",
+        "loopback",
+        "pseudo",
+        "radmin",
+        "hamachi",
+        "openvpn",
+        "tap-",
+        "tun",
+        "utun",
+        "vpn",
+        "meta",
+        "podman",
+        "kube",
+        "bluetooth",
+        "veth",
+        "br-",
+    ];
+    EXCLUDED.iter().any(|token| lower.contains(token)) || name.contains("蓝牙")
+}
+
+fn is_preferred_physical_lan_interface(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    const PREFERRED: &[&str] = &[
+        "wi-fi",
+        "wifi",
+        "wlan",
+        "ethernet",
+        "local area connection",
+        "en0",
+        "en1",
+        "eth",
+    ];
+    PREFERRED.iter().any(|token| lower.contains(token))
+        || name.contains("无线")
+        || name.contains("以太网")
+        || name.contains("本地连接")
+}
+
+fn is_rfc1918_lan_ipv4(ip: std::net::Ipv4Addr) -> bool {
+    // Strictly RFC 1918 private LAN ranges (10/8, 172.16/12, 192.168/16).
+    // Automatically excludes loopback (127/8), Clash/VPN Fake-IP TUN (198.18/15),
+    // APIPA link-local (169.254/16), CGNAT (100.64/10), and public IPs.
+    ip.is_private()
+}
+
+fn subnet_rank(ip: std::net::Ipv4Addr) -> u8 {
+    match ip.octets()[0] {
+        192 => 0,
+        10 => 1,
+        _ => 2,
+    }
+}
+
+/// Choose reachable LAN IPv4 addresses from system interfaces, excluding
+/// loopback (`127.0.0.1`), VPN/Clash TUN (`198.18.0.0/15`), and virtual
+/// container/WSL adapters whenever a real physical LAN address exists.
+fn select_lan_ipv4_addresses(
+    interfaces: &[(String, std::net::IpAddr)],
+    default_ip: Option<std::net::IpAddr>,
+) -> Vec<std::net::Ipv4Addr> {
+    let default_v4 = match default_ip {
+        Some(std::net::IpAddr::V4(v4)) if is_rfc1918_lan_ipv4(v4) => Some(v4),
+        _ => None,
+    };
+
+    let mut physical: Vec<(u8, u8, u8, std::net::Ipv4Addr)> = Vec::new();
+    let mut virtual_private: Vec<(u8, std::net::Ipv4Addr)> = Vec::new();
+
+    for (name, ip) in interfaces {
+        let std::net::IpAddr::V4(v4) = *ip else {
+            continue;
+        };
+        if !is_rfc1918_lan_ipv4(v4) {
+            continue;
+        }
+        if is_virtual_or_vpn_interface(name) {
+            virtual_private.push((subnet_rank(v4), v4));
+        } else {
+            let iface_tier = if is_preferred_physical_lan_interface(name) { 0 } else { 1 };
+            let default_tier = if default_v4 == Some(v4) { 0 } else { 1 };
+            physical.push((iface_tier, default_tier, subnet_rank(v4), v4));
         }
     }
-    addresses
+
+    physical.sort_by_key(|(iface_tier, default_tier, sub_rank, ip)| {
+        (*iface_tier, *default_tier, *sub_rank, ip.octets())
+    });
+
+    let mut selected: Vec<std::net::Ipv4Addr> = Vec::new();
+    for (_, _, _, ip) in physical {
+        if !selected.contains(&ip) {
+            selected.push(ip);
+        }
+    }
+
+    if selected.is_empty() {
+        if let Some(v4) = default_v4 {
+            selected.push(v4);
+        }
+        virtual_private.sort_by_key(|(sub_rank, ip)| (*sub_rank, ip.octets()));
+        for (_, ip) in virtual_private {
+            if !selected.contains(&ip) {
+                selected.push(ip);
+            }
+        }
+    }
+
+    selected
+}
+
+fn detected_lan_ipv4s() -> Vec<std::net::Ipv4Addr> {
+    let interfaces = local_ip_address::list_afinet_netifas().unwrap_or_default();
+    select_lan_ipv4_addresses(&interfaces, local_ip_address::local_ip().ok())
 }
 
 fn local_addresses() -> Vec<String> {
-    local_addresses_with_ip(local_ip_address::local_ip().ok())
+    detected_lan_ipv4s().into_iter().map(|ip| ip.to_string()).collect()
 }
 
 fn ensure_material() -> Result<(String, String), String> {
@@ -329,6 +454,7 @@ fn ensure_material() -> Result<(String, String), String> {
     let key = rcgen::KeyPair::generate()
         .map_err(|error| format!("Cannot generate LAN identity key: {error}"))?;
     let mut names = local_addresses();
+    names.push("127.0.0.1".to_string());
     names.push("localhost".to_string());
     let params = rcgen::CertificateParams::new(names)
         .map_err(|error| format!("Cannot prepare LAN certificate: {error}"))?;
@@ -507,6 +633,9 @@ async fn sync_handler(
     let token_hash = hash_token(authorization);
     let bundle = request.bundle;
 
+    let runtime = app.state::<LanRuntime>();
+    let _sync_guard = runtime.sync_gate.lock().await;
+
     let (payload, has_conflicts) = tauri::async_runtime::spawn_blocking({
         let app = app.clone();
         move || -> Result<(Vec<u8>, bool), ApiError> {
@@ -573,6 +702,7 @@ async fn sync_handler(
 
     let _ = crate::services::android_widget::notify_schedule_change();
     let _ = app.emit("schedule-synced", ());
+    let _ = app.emit("workspace-data-updated", ());
     if has_conflicts {
         let _ = app.emit("lan-sync-conflicts", ());
     }
@@ -589,7 +719,7 @@ pub async fn start_server(
     if runtime.status.lock().map_err(|_| "LAN state unavailable")?.is_some() {
         return Err("LAN synchronization server is already running".to_string());
     }
-    let (identity, cert_pem, key_pem, listener, port, detected_ip) =
+    let (identity, cert_pem, key_pem, listener, port, lan_ips) =
         tauri::async_runtime::spawn_blocking({
             let app = app.clone();
             move || -> Result<_, String> {
@@ -601,8 +731,8 @@ pub async fn start_server(
                 // Retain the bound socket through server startup. Probing then dropping it
                 // allows another process to take the port before the async server binds.
                 let (listener, port) = bind_listener()?;
-                let detected_ip = local_ip_address::local_ip().ok();
-                Ok((identity, cert_pem, key_pem, listener, port, detected_ip))
+                let lan_ips = detected_lan_ipv4s();
+                Ok((identity, cert_pem, key_pem, listener, port, lan_ips))
             }
         })
         .await
@@ -612,9 +742,11 @@ pub async fn start_server(
         .await
         .map_err(|error| format!("Cannot initialize LAN TLS: {error}"))?;
     let pairing = make_pairing_code()?;
+    let addresses: Vec<String> = lan_ips.iter().map(|ip| ip.to_string()).collect();
+    let mdns_ip = lan_ips.first().copied().map(std::net::IpAddr::V4);
     let status = LanStatus {
         port,
-        addresses: local_addresses_with_ip(detected_ip),
+        addresses,
         fingerprint: fingerprint(&cert_pem),
         cert_pem,
         device_id: identity.id.clone(),
@@ -644,7 +776,7 @@ pub async fn start_server(
         move || {
             let mdns = mdns_sd::ServiceDaemon::new().ok();
             let mut service_fullname = None;
-            if let (Some(daemon), Some(ip)) = (mdns.as_ref(), detected_ip) {
+            if let (Some(daemon), Some(ip)) = (mdns.as_ref(), mdns_ip) {
                 let host_label: String = name
                     .chars()
                     .map(|character| {
@@ -781,6 +913,7 @@ pub fn refresh_pairing_code(runtime: &LanRuntime) -> Result<LanServerInfo, Strin
 
 #[cfg(target_os = "android")]
 pub fn discover(app: &AppHandle, timeout_ms: u64) -> Result<Vec<LanDiscovery>, String> {
+    let _multicast_guard = crate::services::android_widget::acquire_multicast_lock();
     let timeout = Duration::from_millis(timeout_ms.clamp(500, 10_000));
     let daemon = mdns_sd::ServiceDaemon::new()
         .map_err(|error| format!("Cannot start mDNS discovery: {error}"))?;
@@ -967,21 +1100,70 @@ async fn sync_peer_impl(app: &AppHandle, peer_id: &str, require_auto: bool) -> R
     let local_since = local_sent_cursor.filter(|value| *value >= 0 && *value <= local_current);
     let (_, bundle) = db.export_authoritative_bundle(local_since)?;
     let port = u16::try_from(port).ok().filter(|port| *port != 0).ok_or("Invalid LAN port")?;
-    let request = client
-        .post(format!("{}/sync", lan_base_url(&address, port)?))
-        .bearer_auth(token)
-        .header("x-courseplanner-nonce", Uuid::new_v4().to_string())
-        .header("x-courseplanner-timestamp", Utc::now().to_rfc3339());
     let payload = bounded_json(&SyncRequest {
         since_revision: authority_revision,
         bundle,
     })?;
-    let mut response = request
-        .header(reqwest::header::CONTENT_TYPE, "application/json")
-        .body(payload)
-        .send()
-        .await
-        .map_err(|_| "Cannot reach the paired LAN device".to_string())?;
+
+    let send_once = |target_address: &str, target_port: u16| {
+        let client = client.clone();
+        let token = token.clone();
+        let payload = payload.clone();
+        let target_address = target_address.to_string();
+        async move {
+            let base = lan_base_url(&target_address, target_port)?;
+            client
+                .post(format!("{base}/sync"))
+                .bearer_auth(token)
+                .header("x-courseplanner-nonce", Uuid::new_v4().to_string())
+                .header("x-courseplanner-timestamp", Utc::now().to_rfc3339())
+                .header(reqwest::header::CONTENT_TYPE, "application/json")
+                .body(payload)
+                .send()
+                .await
+                .map_err(|_| "Cannot reach the paired LAN device".to_string())
+        }
+    };
+
+    let mut response = match send_once(&address, port).await {
+        Ok(resp) => resp,
+        Err(initial_err) => {
+            // If Windows changed its DHCP IP or port on the LAN, attempt mDNS rediscovery
+            // strictly matched by both paired device ID and verified certificate fingerprint.
+            let peer_id_owned = peer.id.clone();
+            let peer_fp = peer.fingerprint.clone();
+            let app_clone = app.clone();
+            let rediscovered = tauri::async_runtime::spawn_blocking(move || {
+                discover(&app_clone, 1800)
+                    .ok()
+                    .and_then(|list| {
+                        list.into_iter().find(|entry| {
+                            entry.device_id == peer_id_owned
+                                && !peer_fp.is_empty()
+                                && entry.fingerprint.eq_ignore_ascii_case(&peer_fp)
+                        })
+                    })
+            })
+            .await
+            .ok()
+            .flatten();
+
+            if let Some(found) = rediscovered {
+                let endpoint_changed = found.address != address || found.port != port;
+                let auto_ok = !require_auto || is_auto_address(&found.address);
+                if endpoint_changed && auto_ok && found.port != 0 {
+                    let retry = send_once(&found.address, found.port).await?;
+                    let _ = db.update_lan_peer_endpoint(&peer.id, &found.address, i64::from(found.port));
+                    let _ = app.emit("lan-peers-changed", ());
+                    retry
+                } else {
+                    return Err(initial_err);
+                }
+            } else {
+                return Err(initial_err);
+            }
+        }
+    };
     if response.status() == reqwest::StatusCode::PAYLOAD_TOO_LARGE {
         return Err(SYNC_TOO_LARGE.into());
     }
@@ -999,15 +1181,24 @@ async fn sync_peer_impl(app: &AppHandle, peer_id: &str, require_auto: bool) -> R
     if response.revision < 0 {
         return Err("Windows authority returned an invalid revision".to_string());
     }
+    let local_before_apply = db.sync_revision()?;
     let summary = db.apply_authoritative_bundle(response.bundle, response.full)?;
+    let local_after = db.sync_revision()?;
+    let next_sent_cursor = if local_before_apply == local_current {
+        local_after
+    } else {
+        // Local edits happened while the HTTP request was in flight; keep sent_cursor
+        // at `local_current` so those concurrent local edits upload on the next sync.
+        local_current
+    };
     let _ = crate::services::android_widget::notify_schedule_change();
     let _ = app.emit("schedule-synced", ());
+    let _ = app.emit("workspace-data-updated", ());
     if !summary.conflicts.is_empty() { let _ = app.emit("lan-sync-conflicts", ()); }
     let synced_at = Utc::now().to_rfc3339();
     db.touch_lan_peer(peer_id, &synced_at)?;
     db.set_lan_peer_cursor(peer_id, &response.revision.to_string())?;
-    let local_after = db.sync_revision()?;
-    db.set_lan_peer_sent_cursor(peer_id, &local_after.to_string())?;
+    db.set_lan_peer_sent_cursor(peer_id, &next_sent_cursor.to_string())?;
     Ok(LanSyncResult {
         peer_id: peer_id.to_string(),
         synced_at,
@@ -1117,6 +1308,32 @@ mod tests {
         assert!(auto_sync_due(true, true, false, false));
         assert!(!auto_sync_due(true, true, true, false));
         assert!(auto_sync_due(true, true, true, true));
+    }
+
+    #[test]
+    fn lan_address_selection_excludes_loopback_vpn_tun_and_virtual_adapters() {
+        use std::net::{IpAddr, Ipv4Addr};
+        let interfaces = vec![
+            ("Loopback Pseudo-Interface 1".to_string(), IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1))),
+            ("Clash".to_string(), IpAddr::V4(Ipv4Addr::new(198, 18, 0, 1))),
+            (
+                "vEthernet (WSL (Hyper-V firewall))".to_string(),
+                IpAddr::V4(Ipv4Addr::new(192, 168, 80, 1)),
+            ),
+            ("WLAN".to_string(), IpAddr::V4(Ipv4Addr::new(192, 168, 50, 149))),
+        ];
+        // Even when Clash TUN is the system default route (198.18.0.1), only the real WLAN IP is chosen.
+        let picked = select_lan_ipv4_addresses(
+            &interfaces,
+            Some(IpAddr::V4(Ipv4Addr::new(198, 18, 0, 1))),
+        );
+        assert_eq!(picked, vec![Ipv4Addr::new(192, 168, 50, 149)]);
+
+        // Real detection on this machine must never return loopback or 198.18.x.x.
+        for ip in detected_lan_ipv4s() {
+            assert!(!ip.is_loopback());
+            assert!(ip.is_private());
+        }
     }
 
     #[test]

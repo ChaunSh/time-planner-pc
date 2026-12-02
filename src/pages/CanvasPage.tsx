@@ -3,6 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { Icon } from "../components/Icon";
 import { EmptyState } from "../components/EmptyState";
 import { M3DateTimePicker } from "../components/M3DateTimePicker";
+import { M3Switch } from "../components/M3Switch";
 import { PlatformWidgetTodoPin, platformOpenExternalUrl } from "@platform";
 import { formatDeadlineTime } from "../calendar/date";
 import { usePreferences } from "../i18n";
@@ -448,6 +449,7 @@ export function CanvasPage({ onRefresh, onOpenCanvasSettings }: CanvasPageProps)
         .catch(() => {});
     };
     register("canvas-feed-synced");
+    register("schedule-synced");
     register("workspace-data-updated");
     return () => {
       disposed = true;
@@ -707,14 +709,17 @@ export function CanvasPage({ onRefresh, onOpenCanvasSettings }: CanvasPageProps)
         </div>
 
         <div className="todo-toolbar__right">
-          <label className="toggle-label">
-            <input
-              type="checkbox"
+          <div
+            className="toggle-label switch-inline-row"
+            onClick={() => void handleToggleAutoComplete(!autoComplete)}
+          >
+            <span>{t("todo.autoCompleteCanvas")}</span>
+            <M3Switch
               checked={autoComplete}
-              onChange={(event) => void handleToggleAutoComplete(event.target.checked)}
+              label={t("todo.autoCompleteCanvas")}
+              onChange={(checked) => void handleToggleAutoComplete(checked)}
             />
-            {t("todo.autoCompleteCanvas")}
-          </label>
+          </div>
 
           <button
             type="button"

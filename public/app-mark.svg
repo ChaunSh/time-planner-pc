@@ -1,20 +1,15 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Course Planner">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="HKUST Scheduler">
   <defs>
-    <linearGradient id="bg" x1="64" y1="32" x2="448" y2="480" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#6366F1"/>
-      <stop offset="1" stop-color="#0F766E"/>
-    </linearGradient>
-    <linearGradient id="paper" x1="128" y1="156" x2="384" y2="356" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#FFFFFF"/>
-      <stop offset="1" stop-color="#E0E7FF"/>
+    <linearGradient id="bg" x1="48" y1="32" x2="464" y2="480" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#5B53F0"/>
+      <stop offset="100%" stop-color="#3730A3"/>
     </linearGradient>
   </defs>
-  <rect width="512" height="512" rx="132" fill="url(#bg)"/>
-  <circle cx="404" cy="104" r="58" fill="#FFFFFF" opacity="0.12"/>
-  <circle cx="105" cy="412" r="78" fill="#FFFFFF" opacity="0.10"/>
-  <path d="M256 128 430 216 256 304 82 216Z" fill="url(#paper)"/>
-  <path d="M142 251v78c0 34 51 61 114 61s114-27 114-61v-78l-114 57Z" fill="#FFFFFF" opacity="0.92"/>
-  <path d="M430 216v105" stroke="#FFFFFF" stroke-width="18" stroke-linecap="round"/>
-  <circle cx="430" cy="338" r="19" fill="#FFEDD5"/>
-  <path d="M167 378v58" stroke="#FFFFFF" stroke-width="14" stroke-linecap="round" opacity="0.8"/>
+  <rect width="512" height="512" rx="128" fill="url(#bg)"/>
+  <rect x="176" y="100" width="36" height="68" rx="18" fill="#FFFFFF"/>
+  <rect x="300" y="100" width="36" height="68" rx="18" fill="#FFFFFF"/>
+  <rect x="116" y="144" width="280" height="256" rx="56" fill="#FFFFFF"/>
+  <rect x="164" y="206" width="184" height="36" rx="18" fill="#4F46E5"/>
+  <rect x="164" y="272" width="112" height="36" rx="18" fill="#818CF8"/>
+  <circle cx="328" cy="290" r="20" fill="#0D9488"/>
 </svg>

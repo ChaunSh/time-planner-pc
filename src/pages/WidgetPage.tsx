@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import "../styles/widget.css";
 import { Icon, type IconName } from "../components/Icon";
+import { expandRecurringEvents } from "../calendar/activities";
 import { courseSessionsToCalendarEvents } from "../calendar/courses";
 import { semesterDatesToCalendarEvents } from "../calendar/semesterDates";
 import {
@@ -289,11 +290,18 @@ export function WidgetPage() {
       const dashboard = await api.getDashboard();
       const semester = resolveActiveSemester(dashboard);
       if (!semester) {
-        const nextDeadlines = await api.listCanvasDeadlines(false);
+        const [localEvents, nextDeadlines] = await Promise.all([
+          api.listEvents(null),
+          api.listCanvasDeadlines(false),
+        ]);
+        const combined = expandRecurringEvents(localEvents, null, [])
+          .filter((event) => !event.completed)
+          .map(parseEvent)
+          .filter((item): item is WidgetItem => item !== null);
         setSemesterName(null);
-        setItems([]);
+        setItems(combined);
         setDeadlines(nextDeadlines);
-        writeStoredSnapshot(null, [], nextDeadlines);
+        writeStoredSnapshot(null, combined, nextDeadlines);
         setError(null);
         return;
       }
@@ -306,7 +314,8 @@ export function WidgetPage() {
       ]);
       const projected = courseSessionsToCalendarEvents(courses, semester, exceptions, dates);
       const academic = semesterDatesToCalendarEvents(dates);
-      const combined = [...projected, ...events, ...academic]
+      const expandedEvents = expandRecurringEvents(events, semester, dates);
+      const combined = [...projected, ...expandedEvents, ...academic]
         .filter((event) => !event.completed)
         .map(parseEvent)
         .filter((item): item is WidgetItem => item !== null);

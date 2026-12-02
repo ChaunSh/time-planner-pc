@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { listen } from "@tauri-apps/api/event";
 import { Icon } from "../components/Icon";
 import { EventDialog } from "../components/EventDialog";
 import { AgendaView } from "../calendar/AgendaView";
+import { expandRecurringEvents } from "../calendar/activities";
 import { canvasDeadlineToCalendarEvent } from "../calendar/canvas";
 import { courseSessionsToCalendarEvents } from "../calendar/courses";
 import { semesterDatesToCalendarEvents } from "../calendar/semesterDates";
@@ -45,8 +47,18 @@ const views: Array<{ id: CalendarView; labelKey: "calendar.day" | "calendar.week
   { id: "agenda", labelKey: "calendar.agenda" },
 ];
 
-const eventTypeKeys: Record<string, "calendar.typePersonal" | "calendar.typeCourse" | "calendar.typeDeadline" | "calendar.typeExam" | "calendar.typeHoliday" | "calendar.typeSpecial"> = {
+const eventTypeKeys: Record<
+  string,
+  | "calendar.typePersonal"
+  | "calendar.typeActivity"
+  | "calendar.typeCourse"
+  | "calendar.typeDeadline"
+  | "calendar.typeExam"
+  | "calendar.typeHoliday"
+  | "calendar.typeSpecial"
+> = {
   personal: "calendar.typePersonal",
+  activity: "calendar.typeActivity",
   course: "calendar.typeCourse",
   deadline: "calendar.typeDeadline",
   exam: "calendar.typeExam",
@@ -77,6 +89,7 @@ export function CalendarPage({
       : "week",
   );
   const [events, setEvents] = useState<CalendarEvent[]>([]);
+  const rawEventsRef = useRef<Map<string, CalendarEvent>>(new Map());
   const requestId = useRef(0);
   const viewRef = useRef<HTMLDivElement>(null);
   const [eventsError, setEventsError] = useState<string | null>(null);
@@ -133,46 +146,80 @@ export function CalendarPage({
   const semesterStartDate = semester?.startDate ?? null;
   const semesterEndDate = semester?.endDate ?? null;
   const semesterUpdatedAt = semester?.updatedAt ?? null;
+  const eventsCount = dashboard?.counts.events ?? 0;
   const deadlinesCount = dashboard?.counts.deadlines ?? 0;
 
   const loadEvents = useCallback(async () => {
     const request = ++requestId.current;
     const activeSemester = semesterRef.current;
-    if (!activeSemester?.id) {
-      setEvents([]);
-      return;
-    }
     setEventsError(null);
     try {
       const [localEvents, canvasDeadlines, courses, scheduleExceptions, semesterDates] =
-        await Promise.all([
-          api.listEvents(activeSemester.id),
-          api.listCanvasDeadlines(false),
-          api.listCourses(activeSemester.id),
-          api.listScheduleExceptions(activeSemester.id),
-          api.listSemesterDates(activeSemester.id),
-        ]);
+        activeSemester?.id
+          ? await Promise.all([
+              api.listEvents(activeSemester.id),
+              api.listCanvasDeadlines(false),
+              api.listCourses(activeSemester.id),
+              api.listScheduleExceptions(activeSemester.id),
+              api.listSemesterDates(activeSemester.id),
+            ])
+          : await Promise.all([
+              api.listEvents(null),
+              api.listCanvasDeadlines(false),
+              Promise.resolve([]),
+              Promise.resolve([]),
+              Promise.resolve([]),
+            ]);
+      const rawMap = new Map<string, CalendarEvent>();
+      for (const item of localEvents) rawMap.set(item.id, item);
+      const expandedLocal = expandRecurringEvents(
+        localEvents,
+        activeSemester ?? null,
+        semesterDates,
+      );
       const canvasEvents = canvasDeadlines
         .map(canvasDeadlineToCalendarEvent)
         .filter((event): event is CalendarEvent => event !== null);
-      const courseEvents = courseSessionsToCalendarEvents(
-        courses,
-        activeSemester,
-        scheduleExceptions,
-        semesterDates,
-      );
-      const academicEvents = semesterDatesToCalendarEvents(semesterDates);
+      const courseEvents = activeSemester
+        ? courseSessionsToCalendarEvents(
+            courses,
+            activeSemester,
+            scheduleExceptions,
+            semesterDates,
+          )
+        : [];
+      const academicEvents = activeSemester ? semesterDatesToCalendarEvents(semesterDates) : [];
       if (request === requestId.current) {
-        setEvents([...localEvents, ...canvasEvents, ...courseEvents, ...academicEvents]);
+        rawEventsRef.current = rawMap;
+        setEvents([...expandedLocal, ...canvasEvents, ...courseEvents, ...academicEvents]);
       }
     } catch (cause) {
       if (request === requestId.current) setEventsError(errorMessage(cause));
     }
-  }, [semesterId, semesterStartDate, semesterEndDate, semesterUpdatedAt, deadlinesCount]);
+  }, [semesterId, semesterStartDate, semesterEndDate, semesterUpdatedAt, eventsCount, deadlinesCount]);
 
   useEffect(() => {
     void loadEvents();
     return () => { requestId.current++; };
+  }, [loadEvents]);
+
+  useEffect(() => {
+    let disposed = false;
+    const stops: Array<() => void> = [];
+    for (const eventName of ["workspace-data-updated", "schedule-synced", "canvas-feed-synced"]) {
+      void listen(eventName, () => {
+        if (!disposed) void loadEvents();
+      })
+        .then((stop) => {
+          if (disposed) stop();
+          else stops.push(stop);
+        })
+        .catch(() => {});
+    }
+    return () => {
+      disposed = true;
+      for (const stop of stops) stop();
+    };
   }, [loadEvents]);
 
   const nextUp = useMemo(() => {
@@ -269,7 +316,8 @@ export function CalendarPage({
 
   const openEvent = (event: CalendarEvent) => {
     if (event.source === "course" || event.source === "canvas" || event.source === "academic") return;
-    setEditingEvent(event);
+    const target = event.parentEventId ? (rawEventsRef.current.get(event.parentEventId) ?? event) : event;
+    setEditingEvent(target);
     setEventDialogOpen(true);
   };
 
@@ -284,7 +332,7 @@ export function CalendarPage({
       if (event.source === "canvas" && event.canvasDeadlineId) {
         await api.setCanvasSubmission(event.canvasDeadlineId, !event.completed);
       } else {
-        await api.setEventCompleted(event.id, !event.completed);
+        await api.setEventCompleted(event.parentEventId ?? event.id, !event.completed);
       }
       await loadEvents();
       onRetry();
@@ -297,7 +345,7 @@ export function CalendarPage({
     if (event.source === "canvas" || event.source === "course" || event.source === "academic") return;
     if (!window.confirm(t("calendar.deleteConfirm"))) return;
     try {
-      await api.deleteEvent(event.id);
+      await api.deleteEvent(event.parentEventId ?? event.id);
       await loadEvents();
       onRetry();
     } catch (cause) {

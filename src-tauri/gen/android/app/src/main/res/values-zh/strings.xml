@@ -1,10 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="widget_title">课程规划</string>
+    <string name="app_name">HKUST Scheduler</string>
+    <string name="main_activity_title">HKUST Scheduler</string>
+    <string name="widget_title">HKUST Scheduler</string>
     <string name="widget_next">接下来</string>
+    <string name="widget_upcoming">后续日程</string>
     <string name="widget_empty">打开应用以加载日程</string>
     <string name="widget_stale">打开应用以更新日程</string>
-    <string name="widget_no_more">今天没有更多安排</string>
+    <string name="widget_no_more">暂无后续日程</string>
     <string name="widget_all_day">全天</string>
     <string name="widget_due">截止</string>
+    <string name="widget_missed">已错过</string>
+    <string name="widget_todo_header">To Do</string>
+    <string name="widget_todo_empty">暂无待办事项</string>
     <string name="widget_refresh">刷新日程</string>
 </resources>

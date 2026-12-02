@@ -72,8 +72,10 @@ export function courseSessionsToCalendarEvents(
   for (const course of courses) {
     const courseTitle = course.code ? `${course.code} ${course.name}` : course.name;
     for (const session of course.sessions) {
-      const first = parseDateOnly(session.firstDate ?? "") ?? semesterStart;
-      const last = parseDateOnly(session.lastDate ?? "") ?? semesterEnd;
+      const rawFirst = parseDateOnly(session.firstDate ?? "") ?? semesterStart;
+      const rawLast = parseDateOnly(session.lastDate ?? "") ?? semesterEnd;
+      const first = rawFirst < semesterStart ? semesterStart : rawFirst;
+      const last = rawLast > semesterEnd ? semesterEnd : rawLast;
       if (last < first || session.weekday < 1 || session.weekday > 7) continue;
 
       // Advance directly to the first matching weekday and step weekly (+7 days).
@@ -120,14 +122,16 @@ export function courseSessionsToCalendarEvents(
   // though the date's real weekday differs.
   for (const [date, weekdays] of makeupWeekdays) {
     const cursor = parseDateOnly(date);
-    if (!cursor) continue;
+    if (!cursor || cursor < semesterStart || cursor > semesterEnd) continue;
     const week = effectiveTeachingWeek(semesterStart, cursor, semesterDates);
     for (const course of courses) {
       const courseTitle = course.code ? `${course.code} ${course.name}` : course.name;
       for (const session of course.sessions) {
         if (!weekdays.has(session.weekday)) continue;
-        const first = parseDateOnly(session.firstDate ?? "") ?? semesterStart;
-        const last = parseDateOnly(session.lastDate ?? "") ?? semesterEnd;
+        const rawFirst = parseDateOnly(session.firstDate ?? "") ?? semesterStart;
+        const rawLast = parseDateOnly(session.lastDate ?? "") ?? semesterEnd;
+        const first = rawFirst < semesterStart ? semesterStart : rawFirst;
+        const last = rawLast > semesterEnd ? semesterEnd : rawLast;
         if (cursor < first || cursor > last) continue;
         if (!matchesTeachingWeeks(session.teachingWeeks, week)) continue;
         const id = `course:${session.id}:${date}`;
@@ -180,7 +184,7 @@ export function courseSessionsToCalendarEvents(
 
     if (!exception.newDate || !exception.newStartTime || !exception.newEndTime) continue;
     const date = parseDateOnly(exception.newDate);
-    if (!date) continue;
+    if (!date || date < semesterStart || date > semesterEnd) continue;
     const start = setTime(date, exception.newStartTime);
     const end = setTime(date, exception.newEndTime);
     if (!start || !end || end <= start) continue;

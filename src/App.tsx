@@ -6,6 +6,7 @@ import { SemesterDialog } from "./components/SemesterDialog";
 import { CalendarPage } from "./pages/CalendarPage";
 import { useDashboard } from "./hooks/useDashboard";
 import { usePreferences } from "./i18n";
+import { syncUpcomingReminders } from "./services/reminderSync";
 import { api } from "./services/tauri";
 import { AiWorkspace, PlatformTitleBar, PlatformWidgetBridge } from "@platform";
 import type { CreateSemesterInput, PageId, Semester } from "./types";
@@ -17,8 +18,8 @@ const CanvasPage = lazy(() =>
 const CoursesPage = lazy(() =>
   import("./pages/CoursesPage").then((mod) => ({ default: mod.CoursesPage })),
 );
-const SemestersPage = lazy(() =>
-  import("./pages/SemestersPage").then((mod) => ({ default: mod.SemestersPage })),
+const ActivitiesPage = lazy(() =>
+  import("./pages/ActivitiesPage").then((mod) => ({ default: mod.ActivitiesPage })),
 );
 const SettingsPage = lazy(() =>
   import("./pages/SettingsPage").then((mod) => ({ default: mod.SettingsPage })),
@@ -40,23 +41,60 @@ function App() {
   const semester = useMemo(() => resolveActiveSemester(dashboard), [dashboard]);
 
   useEffect(() => {
-    let unlisten: (() => void) | undefined;
+    const stops: Array<() => void> = [];
     let disposed = false;
-    void listen("canvas-feed-synced", () => {
-      void refresh();
-    })
-      .then((stop) => {
-        if (disposed) stop();
-        else unlisten = stop;
+    for (const eventName of ["canvas-feed-synced", "schedule-synced"]) {
+      void listen(eventName, () => {
+        void refresh();
       })
-      .catch(() => {
-        // Event subscriptions may be unavailable outside the Tauri runtime.
-      });
+        .then((stop) => {
+          if (disposed) stop();
+          else stops.push(stop);
+        })
+        .catch(() => {
+          // Event subscriptions may be unavailable outside the Tauri runtime.
+        });
+    }
     return () => {
       disposed = true;
-      unlisten?.();
+      for (const stop of stops) stop();
     };
   }, [refresh]);
+
+  useEffect(() => {
+    const pushReminders = () => {
+      void syncUpcomingReminders(language).catch(() => {
+        // Best-effort sync; missing Tauri runtime or empty workspace is valid.
+      });
+    };
+    pushReminders();
+    const stops: Array<() => void> = [];
+    let disposed = false;
+    for (const eventName of [
+      "workspace-data-updated",
+      "schedule-synced",
+      "canvas-feed-synced",
+      "reminder-settings-updated",
+    ]) {
+      void listen(eventName, pushReminders)
+        .then((stop) => {
+          if (disposed) stop();
+          else stops.push(stop);
+        })
+        .catch(() => {});
+    }
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") pushReminders();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    const timer = setInterval(pushReminders, 15 * 60 * 1000);
+    return () => {
+      disposed = true;
+      for (const stop of stops) stop();
+      document.removeEventListener("visibilitychange", onVisibility);
+      clearInterval(timer);
+    };
+  }, [dashboard, language]);
 
   const ensureSemesterForPdf = useCallback(
     async (input: CreateSemesterInput) => {
@@ -157,7 +195,7 @@ function App() {
           )}
 
           <main
-            className={`page-content${page === "calendar" ? " page-content--calendar" : ""}${page === "courses" ? " page-content--courses" : ""}`}
+            className={`page-content${page === "calendar" ? " page-content--calendar" : ""}${page === "courses" || page === "activities" ? " page-content--courses" : ""}`}
             key={page}
           >
             {page === "calendar" && (
@@ -180,23 +218,13 @@ function App() {
                   onCreateSemester={handleCreateSemesterClick}
                 />
               )}
+              {page === "activities" && (
+                <ActivitiesPage dashboard={dashboard} onRefresh={refresh} />
+              )}
               {page === "canvas" && (
                 <CanvasPage
                   onRefresh={refresh}
                   onOpenCanvasSettings={() => openSettingsTab("canvas")}
-                />
-              )}
-              {page === "semesters" && (
-                <SemestersPage
-                  semesters={dashboard?.semesters ?? []}
-                  activeSemesterId={dashboard?.activeSemesterId ?? null}
-                  loading={loading}
-                  onCreate={handleCreateSemesterClick}
-                  onEdit={openSemesterDialog}
-                  onActivate={activateSemester}
-                  onArchive={archiveSemester}
-                  onDelete={deleteSemester}
-                  onDates={setDatesSemester}
                 />
               )}
               {page === "ai" && (
@@ -206,7 +234,19 @@ function App() {
                 />
               )}
               {page === "settings" && (
-                <SettingsPage initialTab={settingsTab} onRefresh={refresh} />
+                <SettingsPage
+                  initialTab={settingsTab}
+                  onRefresh={refresh}
+                  semesters={dashboard?.semesters ?? []}
+                  activeSemesterId={dashboard?.activeSemesterId ?? null}
+                  semestersLoading={loading}
+                  onCreateSemester={handleCreateSemesterClick}
+                  onEditSemester={openSemesterDialog}
+                  onActivateSemester={activateSemester}
+                  onArchiveSemester={archiveSemester}
+                  onDeleteSemester={deleteSemester}
+                  onDatesSemester={setDatesSemester}
+                />
               )}
             </Suspense>
           </main>
@@ -218,6 +258,7 @@ function App() {
           activeSemesterId={dashboard?.activeSemesterId ?? null}
           language={language}
           onOpenDate={handleOpenWidgetDate}
+          onOpenPage={setPage}
         />
 
         {datesSemester && (

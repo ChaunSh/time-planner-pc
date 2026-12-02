@@ -962,6 +962,7 @@ pub fn is_visible(app: &AppHandle) -> bool {
 
 pub fn open_main(app: &AppHandle) -> Result<(), String> {
     if let Some(window) = app.get_webview_window("main") {
+        let _ = window.unminimize();
         window
             .show()
             .map_err(|error| format!("Cannot show main window: {error}"))?;

@@ -372,6 +372,7 @@ pub(super) fn migrate(conn: &mut Connection) -> Result<(), String> {
             .map_err(|error| format!("Cannot commit migration {version}: {error}"))?;
     }
 
+    ensure_indexes(conn)?;
     Ok(())
 }
 
@@ -432,6 +433,41 @@ pub(super) fn ensure_indexes(conn: &Connection) -> Result<(), String> {
         conn.execute("ALTER TABLE todo_item_state ADD COLUMN source_url TEXT", [])
             .map_err(|error| format!("Cannot add source_url column to todo_item_state: {error}"))?;
     }
+
+    for (column, sql_type) in [
+        ("repeat_pattern", "TEXT"),
+        ("repeat_until", "TEXT"),
+        ("course_id", "TEXT"),
+    ] {
+        let exists: bool = {
+            let mut stmt = conn
+                .prepare("PRAGMA table_info(calendar_events)")
+                .map_err(|error| format!("Cannot inspect calendar_events schema: {error}"))?;
+            let cols = stmt
+                .query_map([], |row| row.get::<_, String>(1))
+                .map_err(|error| format!("Cannot read calendar_events schema: {error}"))?;
+            let mut found = false;
+            for col in cols {
+                if col.map_err(|error| format!("Cannot decode column name: {error}"))? == column {
+                    found = true;
+                    break;
+                }
+            }
+            found
+        };
+        if !exists {
+            conn.execute(
+                &format!("ALTER TABLE calendar_events ADD COLUMN {column} {sql_type}"),
+                [],
+            )
+            .map_err(|error| format!("Cannot add {column} column to calendar_events: {error}"))?;
+        }
+    }
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_calendar_events_course ON calendar_events(course_id)",
+        [],
+    )
+    .map_err(|error| format!("Cannot create calendar_events course index: {error}"))?;
     Ok(())
 }
 

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { formatMonthDayWeekday, formatTime } from "../calendar/date";
 import { Icon } from "../components/Icon";
+import { M3Select } from "../components/M3Select";
 import { useAppInfo } from "../hooks/useAppInfo";
 import { usePreferences } from "../i18n";
 import { errorMessage } from "../services/tauri";
@@ -11,7 +12,23 @@ import type { ActivitySuggestion, AiClassification, AiConfig, AiRun, CachedMailS
 type SourceTab = "mail" | "text";
 type ReviewTab = "pending" | "reviewed" | "runs";
 type MailFilter = "all" | "unanalyzed" | "high";
-type Edit = { id: string; title: string; description: string; location: string; startAt: string; endAt: string };
+type Edit = {
+  id: string;
+  title: string;
+  description: string;
+  location: string;
+  startAt: string;
+  endAt: string;
+  eventType: string;
+};
+
+const VALID_EVENT_TYPES = ["activity", "exam", "deadline", "personal", "course"] as const;
+
+function normalizeEventType(raw: unknown): string {
+  return typeof raw === "string" && (VALID_EVENT_TYPES as readonly string[]).includes(raw)
+    ? raw
+    : "activity";
+}
 
 function formatRange(startAt: string, endAt: string, locale: string): string {
   const start = new Date(startAt);
@@ -30,9 +47,16 @@ function localized(s: ActivitySuggestion, lang: "zh" | "en") {
       description: v?.description?.[lang] || s.description || "",
       location: v?.location?.[lang] || s.location || "",
       importance: v?.importance as string | undefined,
+      eventType: normalizeEventType(v?.eventType),
     };
   } catch {
-    return { title: s.title, description: s.description ?? "", location: s.location ?? "", importance: undefined };
+    return {
+      title: s.title,
+      description: s.description ?? "",
+      location: s.location ?? "",
+      importance: undefined,
+      eventType: "activity",
+    };
   }
 }
 
@@ -89,6 +113,7 @@ export function AiPage({
   onRefresh: () => Promise<void> | void;
   onOpenSettings?: () => void;
 }) {
+  void onOpenSettings;
   const { info } = useAppInfo();
   const { language, t } = usePreferences();
   const locale = language === "zh" ? "zh-CN" : "en-US";
@@ -115,6 +140,7 @@ export function AiPage({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [edit, setEdit] = useState<Edit | null>(null);
+  const [categoryOverrides, setCategoryOverrides] = useState<Record<string, string>>({});
 
   const loadWorkspace = useCallback(async (showSpinner = false) => {
     if (showSpinner) setRefreshing(true);
@@ -371,6 +397,10 @@ export function AiPage({
   const accept = (suggestion: ActivitySuggestion) =>
     run(async () => {
       const copy = localizedById.get(suggestion.id) ?? localized(suggestion, language);
+      const selectedType =
+        edit?.id === suggestion.id
+          ? edit.eventType
+          : categoryOverrides[suggestion.id] ?? copy.eventType;
       const values =
         edit?.id === suggestion.id ? edit : { ...copy, startAt: suggestion.startAt, endAt: suggestion.endAt };
       await winApi.acceptActivitySuggestionEdit(suggestion.id, {
@@ -380,7 +410,7 @@ export function AiPage({
         startAt: values.startAt,
         endAt: values.endAt,
         allDay: false,
-        eventType: "personal",
+        eventType: selectedType,
       });
       setSuggestions(await winApi.listActivitySuggestions());
       setEdit(null);
@@ -397,47 +427,6 @@ export function AiPage({
 
   return (
     <section className="page-section ai-page">
-      <header className="ai-topbar">
-        <div className="ai-topbar__status">
-          <span className={`status-badge${config?.hasApiKey ? " status-badge--primary" : " status-badge--error"}`}>
-            {config?.hasApiKey ? t("ai.keyConfigured") : t("ai.keyMissing")}
-          </span>
-          {config?.model && <span className="status-badge">{config.model}</span>}
-          <span className="ai-topbar__meta">
-            {t("ai.cachedMail")} {cachedMail.length} · {t("ai.tabPending")} {pending.length}
-          </span>
-        </div>
-        <div className="ai-topbar__actions">
-          <button
-            className="btn btn--tonal btn--compact"
-            type="button"
-            onClick={() => void openOutlookUrl(buildOutlookInboxUrl(mailAccount))}
-          >
-            <Icon name="external-link" size={14} />
-            {t("ai.openOutlookInbox")}
-          </button>
-          <button
-            className="btn btn--tonal btn--compact"
-            type="button"
-            disabled={busy || refreshing}
-            onClick={() => void loadWorkspace(true)}
-          >
-            <Icon name="refresh" size={14} />
-            {t("ai.refreshMail")}
-          </button>
-          {onOpenSettings && (
-            <button
-              className={`btn ${config?.hasApiKey ? "btn--text" : "btn--filled"} btn--compact`}
-              type="button"
-              onClick={onOpenSettings}
-            >
-              <Icon name="settings" size={14} />
-              {t("ai.openSettings")}
-            </button>
-          )}
-        </div>
-      </header>
-
       {notice && (
         <div className="course-notice" role="status">
           <Icon name="check" size={18} />
@@ -495,17 +484,28 @@ export function AiPage({
               </button>
             </div>
 
-            {sourceTab === "mail" && (
+            <div className="ai-topbar__actions">
               <button
+                className="btn btn--tonal btn--compact"
                 type="button"
-                className="btn btn--filled btn--compact"
-                disabled={busy || unanalyzedEmails.length === 0 || !config?.hasApiKey}
-                onClick={() => void analyzeAllUnanalyzed()}
+                disabled={busy || refreshing}
+                onClick={() => void loadWorkspace(true)}
               >
-                <Icon name="sparkles" size={14} />
-                {t("ai.analyzeAll", { count: unanalyzedEmails.length })}
+                <Icon name="refresh" size={14} />
+                {t("ai.refreshMail")}
               </button>
-            )}
+              {sourceTab === "mail" && (
+                <button
+                  type="button"
+                  className="btn btn--filled btn--compact"
+                  disabled={busy || unanalyzedEmails.length === 0 || !config?.hasApiKey}
+                  onClick={() => void analyzeAllUnanalyzed()}
+                >
+                  <Icon name="sparkles" size={14} />
+                  {t("ai.analyzeAll", { count: unanalyzedEmails.length })}
+                </button>
+              )}
+            </div>
           </div>
 
           {batchProgress && (
@@ -722,6 +722,15 @@ export function AiPage({
                 pending.map((suggestion) => {
                   const visible = localizedById.get(suggestion.id) ?? localized(suggestion, language);
                   const current = edit?.id === suggestion.id ? edit : null;
+                  const selectedCategory =
+                    current?.eventType ?? categoryOverrides[suggestion.id] ?? visible.eventType;
+                  const categoryOptions = [
+                    { value: "activity", label: t("calendar.typeActivity") },
+                    { value: "exam", label: t("calendar.typeExam") },
+                    { value: "deadline", label: t("calendar.typeDeadline") },
+                    { value: "personal", label: t("calendar.typePersonal") },
+                    { value: "course", label: t("calendar.typeCourse") },
+                  ];
                   return (
                     <article key={suggestion.id} className="ai-suggestion-card">
                       <div className="ai-suggestion-head">
@@ -752,6 +761,21 @@ export function AiPage({
                         </p>
                       )}
                       {visible.description && <p className="ai-suggestion-body">{visible.description}</p>}
+
+                      <div className="ai-suggestion-category">
+                        <span>{t("ai.eventCategory")}</span>
+                        <M3Select
+                          value={selectedCategory}
+                          aria-label={t("ai.eventCategory")}
+                          onChange={(next) => {
+                            setCategoryOverrides((prev) => ({ ...prev, [suggestion.id]: next }));
+                            if (current) {
+                              setEdit({ ...current, eventType: next });
+                            }
+                          }}
+                          options={categoryOptions}
+                        />
+                      </div>
 
                       {current && (
                         <div className="ai-suggestion-editor">
@@ -805,6 +829,7 @@ export function AiPage({
                                     location: visible.location,
                                     startAt: suggestion.startAt,
                                     endAt: suggestion.endAt,
+                                    eventType: selectedCategory,
                                   },
                             )
                           }

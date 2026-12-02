@@ -2,11 +2,13 @@ import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "r
 import { Icon } from "../components/Icon";
 import { EmptyState } from "../components/EmptyState";
 import { CourseDialog } from "../components/CourseDialog";
+import { CourseExamDialog } from "../components/CourseExamDialog";
 import { ScheduleExceptionDialog } from "../components/ScheduleExceptionDialog";
 import { SisImportDialog } from "../components/SisImportDialog";
+import { formatMonthDayWeekday, formatTime, parseEventDate } from "../calendar/date";
 import { usePreferences } from "../i18n";
 import { api, errorMessage } from "../services/tauri";
-import type { Course, DashboardState, ImportSummary } from "../types";
+import type { CalendarEvent, Course, DashboardState, ImportSummary } from "../types";
 
 interface CoursesPageProps {
   dashboard: DashboardState | null;
@@ -35,6 +37,7 @@ export function CoursesPage({ dashboard, onRefresh, onCreateSemester }: CoursesP
   }, [dashboard]);
 
   const [courses, setCourses] = useState<Course[]>([]);
+  const [courseExams, setCourseExams] = useState<CalendarEvent[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -42,23 +45,41 @@ export function CoursesPage({ dashboard, onRefresh, onCreateSemester }: CoursesP
   const [courseDialogOpen, setCourseDialogOpen] = useState(false);
   const [editingCourse, setEditingCourse] = useState<Course | null>(null);
   const [exceptionCourse, setExceptionCourse] = useState<Course | null>(null);
+  const [examCourse, setExamCourse] = useState<Course | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
   const loadCourses = useCallback(async () => {
     if (!semester?.id) {
       setCourses([]);
+      setCourseExams([]);
       return;
     }
     setLoading(true);
     setError(null);
     try {
-      setCourses(await api.listCourses(semester.id));
+      const [loadedCourses, loadedEvents] = await Promise.all([
+        api.listCourses(semester.id),
+        api.listEvents(semester.id),
+      ]);
+      setCourses(loadedCourses);
+      setCourseExams(loadedEvents.filter((event) => event.eventType === "exam" && Boolean(event.courseId)));
     } catch (cause) {
       setError(errorMessage(cause));
     } finally {
       setLoading(false);
     }
   }, [semester?.id]);
+
+  const examsByCourse = useMemo(() => {
+    const map = new Map<string, CalendarEvent[]>();
+    for (const exam of courseExams) {
+      if (!exam.courseId) continue;
+      const list = map.get(exam.courseId) ?? [];
+      list.push(exam);
+      map.set(exam.courseId, list);
+    }
+    return map;
+  }, [courseExams]);
 
   useEffect(() => {
     void loadCourses();
@@ -106,7 +127,7 @@ export function CoursesPage({ dashboard, onRefresh, onCreateSemester }: CoursesP
   };
 
   const sectionCount = courses.reduce((count, course) => count + course.sessions.length, 0);
-  const modalOpen = importOpen || courseDialogOpen || Boolean(exceptionCourse);
+  const modalOpen = importOpen || courseDialogOpen || Boolean(exceptionCourse) || Boolean(examCourse);
 
   return (
     <section className={`page-section courses-page${modalOpen ? " is-modal-open" : ""}`}>
@@ -244,6 +265,27 @@ export function CoursesPage({ dashboard, onRefresh, onCreateSemester }: CoursesP
                   ))
                 )}
               </div>
+              {(examsByCourse.get(course.id)?.length ?? 0) > 0 && (
+                <div className="course-exam-pills">
+                  {(examsByCourse.get(course.id) ?? []).map((exam) => {
+                    const start = parseEventDate(exam.startAt);
+                    return (
+                      <button
+                        key={exam.id}
+                        type="button"
+                        className="course-exam-pill"
+                        onClick={() => setExamCourse(course)}
+                      >
+                        <Icon name="award" size={12} />
+                        <span>{exam.title}</span>
+                        <small>
+                          {formatMonthDayWeekday(start, locale)} {formatTime(start, locale)}
+                        </small>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
               {course.notes && <p className="course-card__notes">{course.notes}</p>}
               <div className="course-card__actions">
                 <button
@@ -254,6 +296,19 @@ export function CoursesPage({ dashboard, onRefresh, onCreateSemester }: CoursesP
                 >
                   <Icon name="edit" size={15} />
                   {t("courses.editCourse")}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn--text btn--compact"
+                  onClick={() => setExamCourse(course)}
+                  disabled={busyId === course.id}
+                  title={t("courses.examsHint")}
+                >
+                  <Icon name="award" size={15} />
+                  {t("courses.exams")}
+                  {(examsByCourse.get(course.id)?.length ?? 0) > 0 && (
+                    <span>({examsByCourse.get(course.id)!.length})</span>
+                  )}
                 </button>
                 <button
                   type="button"
@@ -308,6 +363,19 @@ export function CoursesPage({ dashboard, onRefresh, onCreateSemester }: CoursesP
           course={exceptionCourse}
           onClose={() => setExceptionCourse(null)}
           onSaved={() => void onRefresh()}
+        />
+      )}
+      {semester && examCourse && (
+        <CourseExamDialog
+          open={Boolean(examCourse)}
+          semesterId={semester.id}
+          course={examCourse}
+          exams={examsByCourse.get(examCourse.id) ?? []}
+          onClose={() => setExamCourse(null)}
+          onChanged={async () => {
+            await loadCourses();
+            await onRefresh();
+          }}
         />
       )}
     </section>

@@ -284,6 +284,7 @@ fn semester_update_archive_switch_and_delete() {
             end_at: "2027-02-01T10:00:00+08:00".to_string(),
             all_day: false,
             event_type: "personal".to_string(),
+            ..Default::default()
         })
         .expect("create semester event");
     database
@@ -704,7 +705,7 @@ fn deletion_rolls_back_if_tombstone_cannot_be_recorded() {
     let event = db.create_event(CreateEventInput {
         semester_id: None, title: "Keep on failure".into(), description: None, location: None,
         start_at: "2026-09-10T09:00:00+08:00".into(), end_at: "2026-09-10T10:00:00+08:00".into(),
-        all_day: false, event_type: "personal".into(),
+        all_day: false, event_type: "personal".into(), ..Default::default()
     }).unwrap();
     {
         let conn = db.conn.lock().unwrap();
@@ -756,7 +757,7 @@ fn sync_conflicts_persist_and_acknowledgement_preserves_unseen_issues() {
     let event = source.create_event(CreateEventInput {
         semester_id: None, title: "Shared".into(), description: None, location: None,
         start_at: "2026-09-10T09:00:00+08:00".into(), end_at: "2026-09-10T10:00:00+08:00".into(),
-        all_day: false, event_type: "personal".into(),
+        all_day: false, event_type: "personal".into(), ..Default::default()
     }).unwrap();
     let original = source.export_sync_bundle().unwrap();
     target.merge_sync_bundle(original.clone()).unwrap();
@@ -780,7 +781,7 @@ fn full_snapshot_exchange_preserves_changes_on_both_devices_and_is_repeatable() 
             semester_id: None, title: title.into(), description: None, location: None,
             start_at: "2026-09-10T09:00:00+08:00".into(),
             end_at: "2026-09-10T10:00:00+08:00".into(), all_day: false,
-            event_type: "personal".into(),
+            event_type: "personal".into(), ..Default::default()
         }).unwrap();
     }
     second.merge_sync_bundle(first.export_sync_bundle().unwrap()).unwrap();
@@ -804,6 +805,7 @@ fn personal_event(db: &Database, title: &str) -> crate::models::CalendarEvent {
         end_at: "2026-09-10T10:00:00+08:00".to_string(),
         all_day: false,
         event_type: "personal".to_string(),
+        ..Default::default()
     })
     .unwrap()
 }
@@ -978,7 +980,7 @@ fn sync_tombstone_prevents_resurrection_and_survives_older_deletion() {
         semester_id: None, title: "Shared".to_string(), description: None, location: None,
         start_at: "2026-09-10T09:00:00+08:00".to_string(),
         end_at: "2026-09-10T10:00:00+08:00".to_string(), all_day: false,
-        event_type: "personal".to_string(),
+        event_type: "personal".to_string(), ..Default::default()
     }).unwrap();
     let original = first.export_sync_bundle().unwrap();
     second.merge_sync_bundle(original.clone()).unwrap();
@@ -1013,7 +1015,7 @@ fn incoming_parent_deletion_preserves_newer_dependent_event() {
         semester_id: Some(semester.id.clone()), title: "Newer event".into(),
         description: None, location: None, start_at: "2026-09-10T09:00:00+08:00".into(),
         end_at: "2026-09-10T10:00:00+08:00".into(), all_day: false,
-        event_type: "personal".into(),
+        event_type: "personal".into(), ..Default::default()
     }).unwrap();
     {
         let conn = target.conn.lock().unwrap();
@@ -1085,6 +1087,7 @@ fn sync_bundle_round_trips_schedule_data_and_deletions() {
             end_at: "2026-09-10T10:00:00+08:00".to_string(),
             all_day: false,
             event_type: "personal".to_string(),
+            ..Default::default()
         })
         .expect("create event");
     source
@@ -1370,7 +1373,7 @@ fn ai_acceptance_is_transactional_and_preserves_bilingual_result() {
     let suggestion = ActivitySuggestion { id:"a".into(), source_kind:"text".into(), source_ref:None, title:"Meeting".into(), description:None, location:None, start_at:"2026-09-01T09:00:00+08:00".into(), end_at:"2026-09-01T10:00:00+08:00".into(), confidence:0.9, status:"pending".into(), created_at:"2026-01-01T00:00:00Z".into(), reviewed_at:None, event_id:None, bilingual_json:Some(r#"{"title":{"zh":"会议","en":"Meeting"}}"#.into()) };
     let run = AiRun { id:"r".into(),provider:"test".into(),model:"test".into(),purpose:"activity_extraction".into(),prompt_sha256:"x".into(),response_sha256:None,status:"success".into(),error_code:None,created_at:"2026-01-01T00:00:00Z".into() };
     db.insert_ai_result(&run, &[suggestion]).unwrap();
-    let event = || CreateEventInput { semester_id:None,title:"编辑会议".into(),description:None,location:None,start_at:"2026-09-01T09:00:00+08:00".into(),end_at:"2026-09-01T10:00:00+08:00".into(),all_day:false,event_type:"personal".into() };
+    let event = || CreateEventInput { semester_id:None,title:"编辑会议".into(),description:None,location:None,start_at:"2026-09-01T09:00:00+08:00".into(),end_at:"2026-09-01T10:00:00+08:00".into(),all_day:false,event_type:"personal".into(),..Default::default() };
     let mut invalid = event(); invalid.end_at = "bad".into();
     assert!(db.accept_ai_suggestion("a", invalid).is_err());
     assert_eq!(db.get_activity_suggestion("a").unwrap().status, "pending");
@@ -1592,6 +1595,7 @@ fn event_round_trip_and_completion_state() {
             end_at: "2026-09-10T10:00:00+08:00".to_string(),
             all_day: false,
             event_type: "personal".to_string(),
+            ..Default::default()
         })
         .expect("create event");
     assert!(!event.completed);
@@ -1622,6 +1626,7 @@ fn event_round_trip_and_completion_state() {
             end_at: "2026-09-11T15:30:00+08:00".to_string(),
             all_day: false,
             event_type: "exam".to_string(),
+            ..Default::default()
         })
         .expect("update event");
     assert_eq!(updated.title, "Study group (moved)");
@@ -1634,6 +1639,7 @@ fn event_round_trip_and_completion_state() {
         .expect("list events")
         .is_empty());
 
+    let semester_id_for_check = semester.id.clone();
     let invalid = database.create_event(CreateEventInput {
         semester_id: Some(semester.id),
         title: "Bad".to_string(),
@@ -1643,8 +1649,32 @@ fn event_round_trip_and_completion_state() {
         end_at: "2026-09-10T09:00:00+08:00".to_string(),
         all_day: false,
         event_type: "personal".to_string(),
+        ..Default::default()
     });
     assert!(invalid.is_err());
+
+    // Global events (such as accepted mail suggestions with semester_id = None)
+    // must appear when listing events for an active semester.
+    let mail_activity = database
+        .create_event(CreateEventInput {
+            semester_id: None,
+            title: "Campus Seminar".to_string(),
+            description: Some("From email".to_string()),
+            location: Some("LT-A".to_string()),
+            start_at: "2026-09-12T15:00:00+08:00".to_string(),
+            end_at: "2026-09-12T16:30:00+08:00".to_string(),
+            all_day: false,
+            event_type: "activity".to_string(),
+            repeat_pattern: Some("weekly".to_string()),
+            repeat_until: Some("2026-12-01".to_string()),
+            course_id: None,
+        })
+        .expect("create recurring activity");
+    assert_eq!(mail_activity.repeat_pattern.as_deref(), Some("weekly"));
+    let listed = database
+        .list_events(Some(&semester_id_for_check))
+        .expect("list events with semester filter");
+    assert!(listed.iter().any(|item| item.id == mail_activity.id));
 }
 
 #[test]
@@ -1966,4 +1996,107 @@ END:VCALENDAR"
     assert!(!database
         .has_canvas_deadline_url("https://evil.example.com/phish")
         .expect("reject unknown url"));
+}
+
+#[test]
+fn multi_android_devices_converge_with_todo_state_and_deletions() {
+    let authority = test_database();
+    let android_a = test_database();
+    let android_b = test_database();
+
+    // Authority imports a Canvas assignment with a URL and creates a semester.
+    let url = "https://canvas.example.edu/courses/101/assignments/7";
+    let ics = format!(
+        "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:canvas-multi-1@canvas\r\nSUMMARY:HW 1\r\nDTSTART:20261220T160000Z\r\nURL;VALUE=URI:{url}\r\nEND:VEVENT\r\nEND:VCALENDAR"
+    );
+    authority.import_canvas_ics(&ics).expect("authority import canvas");
+
+    // Both Android A and Android B perform initial sync from authority.
+    let (rev_init, full_bundle) = authority.export_authoritative_bundle(None).expect("export initial");
+    android_a.apply_authoritative_bundle(full_bundle.clone(), true).expect("a initial apply");
+    android_b.apply_authoritative_bundle(full_bundle, true).expect("b initial apply");
+
+    let mut a_auth_cursor = rev_init;
+    let mut b_auth_cursor = rev_init;
+    let mut a_sent_cursor = android_a.sync_revision().expect("a rev");
+    let mut b_sent_cursor = android_b.sync_revision().expect("b rev");
+
+    // Verify Canvas URL synced to both Android devices.
+    assert!(android_a.has_canvas_deadline_url(url).expect("a has url"));
+    assert!(android_b.has_canvas_deadline_url(url).expect("b has url"));
+
+    // Android A creates a personal To Do; Android B removes the Canvas item.
+    let manual_a = android_a
+        .create_todo_item(CreateTodoInput {
+            title: "Buy lab notebook".to_string(),
+            course_name: Some("PHYS 101".to_string()),
+            due_at: Some("2026-12-22T10:00:00+08:00".to_string()),
+            planned_at: None,
+            description: None,
+        })
+        .expect("a create todo");
+    let canvas_id_b = android_b
+        .list_canvas_deadlines(true)
+        .expect("b list")
+        .into_iter()
+        .find(|d| d.canvas_uid == "canvas-multi-1@canvas")
+        .expect("b canvas item")
+        .id;
+    android_b.set_todo_removed(&canvas_id_b, true).expect("b remove canvas item");
+
+    // Android A syncs with authority.
+    let (_, a_up) = android_a.export_authoritative_bundle(Some(a_sent_cursor)).expect("a up");
+    authority.merge_sync_bundle(a_up).expect("auth merge a");
+    let (rev_after_a, a_down) = authority.export_authoritative_bundle(Some(a_auth_cursor)).expect("auth down a");
+    android_a.apply_authoritative_bundle(a_down, false).expect("a apply");
+    a_auth_cursor = rev_after_a;
+    a_sent_cursor = android_a.sync_revision().expect("a sent rev");
+
+    // Android B syncs with authority (gets A's personal To Do and uploads B's removal).
+    let (_, b_up) = android_b.export_authoritative_bundle(Some(b_sent_cursor)).expect("b up");
+    authority.merge_sync_bundle(b_up).expect("auth merge b");
+    let (rev_after_b, b_down) = authority.export_authoritative_bundle(Some(b_auth_cursor)).expect("auth down b");
+    android_b.apply_authoritative_bundle(b_down, false).expect("b apply");
+    b_auth_cursor = rev_after_b;
+    b_sent_cursor = android_b.sync_revision().expect("b sent rev");
+
+    // Android B permanently deletes A's personal To Do and syncs.
+    android_b.delete_todo_permanently(&manual_a.id).expect("b delete manual");
+    let (_, b_up_del) = android_b.export_authoritative_bundle(Some(b_sent_cursor)).expect("b up del");
+    authority.merge_sync_bundle(b_up_del).expect("auth merge b del");
+    let (rev_after_del, b_down_del) = authority.export_authoritative_bundle(Some(b_auth_cursor)).expect("auth down b del");
+    android_b.apply_authoritative_bundle(b_down_del, false).expect("b apply del");
+    let _ = rev_after_del;
+
+    // Android A syncs again -> receives both the Canvas item removal and the permanent deletion.
+    let (_, a_up_2) = android_a.export_authoritative_bundle(Some(a_sent_cursor)).expect("a up 2");
+    authority.merge_sync_bundle(a_up_2).expect("auth merge a 2");
+    let (_, a_down_2) = authority.export_authoritative_bundle(Some(a_auth_cursor)).expect("auth down a 2");
+    android_a.apply_authoritative_bundle(a_down_2, false).expect("a apply 2");
+
+    // All three devices must agree: manual_a is deleted, canvas item is removed and keeps its URL.
+    for (label, db) in [("authority", &authority), ("android_a", &android_a), ("android_b", &android_b)] {
+        let all = db.list_canvas_deadlines(true).expect(label);
+        assert!(
+            !all.iter().any(|item| item.id == manual_a.id),
+            "{label} must have deleted manual todo"
+        );
+        let canvas_item = all
+            .iter()
+            .find(|item| item.canvas_uid == "canvas-multi-1@canvas")
+            .expect("canvas item present");
+        assert!(canvas_item.removed, "{label} must preserve removed state");
+        assert_eq!(canvas_item.url.as_deref(), Some(url), "{label} must preserve Canvas URL");
+    }
+
+    // Verify dynamic peer endpoint update after Windows LAN IP/port change.
+    android_a
+        .upsert_lan_peer("win-auth", "Desktop", "fp-1", None, Some("192.168.1.10"), Some(47654), None)
+        .expect("insert peer");
+    android_a
+        .update_lan_peer_endpoint("win-auth", "192.168.1.25", 47655)
+        .expect("update peer endpoint");
+    let peer = android_a.lan_peer_record("win-auth").expect("read peer").expect("peer exists");
+    assert_eq!(peer.address.as_deref(), Some("192.168.1.25"));
+    assert_eq!(peer.port, Some(47655));
 }

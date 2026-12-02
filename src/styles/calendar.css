@@ -215,7 +215,7 @@
 }
 
 .view-switch__item:active {
-  border-radius: var(--shape-sm);
+  transform: scale(0.965);
 }
 
 .week-calendar {
@@ -436,13 +436,15 @@
   display: none;
 }
 
-.calendar-event--deadline {
+.calendar-event--deadline,
+.calendar-event--exam {
   border-left-color: var(--tertiary);
   background: var(--tertiary-container);
   color: var(--on-tertiary-container);
 }
 
-.calendar-event--personal {
+.calendar-event--personal,
+.calendar-event--activity {
   border-left-color: var(--secondary);
   background: var(--secondary-container);
   color: var(--on-secondary-container);
@@ -668,11 +670,13 @@
   background: var(--primary);
 }
 
-.event-dot--personal {
+.event-dot--personal,
+.event-dot--activity {
   background: var(--secondary);
 }
 
-.event-dot--deadline {
+.event-dot--deadline,
+.event-dot--exam {
   background: var(--tertiary);
 }
 

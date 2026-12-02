@@ -127,7 +127,7 @@ fn interval_elapsed(last_synced_at: Option<&str>, auto_refresh_minutes: i64) -> 
 
 pub fn save_url(db: &Database, raw: &str) -> Result<CanvasFeedStatus, String> {
     if !secure_store::available() {
-        return Err("Canvas feed URL storage is available on Windows only".to_string());
+        return Err("Canvas feed URL secure storage is unavailable on this platform".to_string());
     }
     let url = parse_feed_url(raw)?;
     secure_store::set_canvas_feed_url(url.as_str())?;

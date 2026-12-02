@@ -357,17 +357,30 @@ fn request(pipe_name: &str, method: &str, params: Value) -> Result<Value, String
     request_once(pipe_name, method, params)
 }
 
+fn open_pipe_with_busy_retry(path: &str) -> Result<std::fs::File, String> {
+    // Windows NamedPipeServerStream briefly returns ERROR_PIPE_BUSY (231) when
+    // multiple UI requests arrive before the server opens its next instance.
+    // Retrying before any bytes are written is side-effect free.
+    const ERROR_PIPE_BUSY: i32 = 231;
+    for attempt in 0..80 {
+        match std::fs::OpenOptions::new().read(true).write(true).open(path) {
+            Ok(file) => return Ok(file),
+            Err(error) if error.raw_os_error() == Some(ERROR_PIPE_BUSY) && attempt < 79 => {
+                std::thread::sleep(Duration::from_millis(25));
+            }
+            Err(_) => return Err("Windows mail service is not running".to_string()),
+        }
+    }
+    Err("Windows mail service is not running".to_string())
+}
+
 fn request_once(pipe_name: &str, method: &str, params: Value) -> Result<Value, String> {
     if !ALLOWED_METHODS.contains(&method) {
         return Err("Unsupported mail service method".to_string());
     }
     let id = uuid::Uuid::new_v4().to_string();
     let payload = json!({ "id": id, "method": method, "params": params });
-    let mut stream = std::fs::OpenOptions::new()
-        .read(true)
-        .write(true)
-        .open(pipe_path(pipe_name))
-        .map_err(|_| "Windows mail service is not running".to_string())?;
+    let mut stream = open_pipe_with_busy_retry(&pipe_path(pipe_name))?;
     let line = serde_json::to_string(&payload)
         .map_err(|_| "Cannot encode mail service request".to_string())?;
     stream

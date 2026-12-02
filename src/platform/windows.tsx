@@ -6,7 +6,7 @@
 import { lazy, Suspense } from "react";
 import { DesktopWidgetControls } from "../components/DesktopWidgetControls";
 import { winApi } from "../services/windowsApi";
-import type { CanvasFeedSyncResult, Semester } from "../types";
+import type { CanvasFeedSyncResult, DynamicPalette, PageId, Semester } from "../types";
 
 const LazyCanvasFeedCard = lazy(() =>
   import("../components/CanvasFeedCard").then((mod) => ({ default: mod.CanvasFeedCard })),
@@ -36,6 +36,12 @@ const LazyWidgetPage = lazy(() =>
 export { DesktopWidgetControls };
 export { WidgetTodoPinButton as PlatformWidgetTodoPin } from "../components/WidgetTodoPinButton";
 export const platformOpenExternalUrl = (url: string) => winApi.openExternalUrl(url);
+export const platformLoadDynamicPalette = (): Promise<DynamicPalette | null> =>
+  Promise.resolve(null);
+export const platformSyncSystemBars = (_surfaceHex: string, _isDark: boolean): Promise<void> =>
+  Promise.resolve();
+export const platformScanPairingQr = (): Promise<string | null> =>
+  Promise.resolve(null);
 
 export function AiWorkspace({
   onRefresh,
@@ -124,6 +130,7 @@ export function PlatformWidgetBridge(_: {
   activeSemesterId: string | null;
   language: "zh" | "en";
   onOpenDate: (date: Date) => void;
+  onOpenPage?: (page: PageId) => void;
 }) {
   return null;
 }

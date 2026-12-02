@@ -217,7 +217,7 @@
 }
 
 .nav-item:active {
-  border-radius: var(--shape-sm);
+  transform: scale(0.975);
 }
 
 .nav-item.is-active {
@@ -297,7 +297,7 @@
 }
 
 .icon-button:active {
-  border-radius: var(--shape-lg);
+  transform: scale(0.92);
 }
 
 .icon-button--small {

@@ -1,12 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Course Planner</string>
-    <string name="main_activity_title">Course Planner</string>
-    <string name="widget_title">Course Planner</string>
+    <string name="app_name">HKUST Scheduler</string>
+    <string name="main_activity_title">HKUST Scheduler</string>
+    <string name="widget_title">HKUST Scheduler</string>
     <string name="widget_next">Up next</string>
+    <string name="widget_upcoming">Upcoming</string>
     <string name="widget_empty">Open the app to load your schedule</string>
     <string name="widget_stale">Open the app to refresh your schedule</string>
-    <string name="widget_no_more">Nothing else today</string>
+    <string name="widget_no_more">No upcoming events</string>
     <string name="widget_all_day">All day</string>
     <string name="widget_due">Due</string>
+    <string name="widget_missed">Missed</string>
+    <string name="widget_todo_header">To Do</string>
+    <string name="widget_todo_empty">No To Dos to display</string>
     <string name="widget_refresh">Refresh schedule</string>
 </resources>

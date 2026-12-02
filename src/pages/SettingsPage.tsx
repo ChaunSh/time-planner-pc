@@ -3,6 +3,8 @@ import { Icon, type IconName } from "../components/Icon";
 import { M3Select } from "../components/M3Select";
 import { CanvasImportDialog } from "../components/CanvasImportDialog";
 import { LanSettingsCard } from "../components/LanSettingsCard";
+import { ReminderSettingsCard } from "../components/ReminderSettingsCard";
+import { SemestersPage } from "./SemestersPage";
 import {
   PlatformAiSettings,
   PlatformAppAutostart,
@@ -13,13 +15,22 @@ import {
 import { usePreferences } from "../i18n";
 import { useCalendarRange } from "../calendar/calendarRange";
 import { useAppInfo } from "../hooks/useAppInfo";
-import type { AccentColor, CanvasImportSummary, ThemeMode } from "../types";
+import type { AccentColor, CanvasImportSummary, Semester, ThemeMode } from "../types";
 
-export type SettingsTab = "general" | "widget" | "canvas" | "ai" | "mail" | "lan" | "about";
+export type SettingsTab = "general" | "semesters" | "widget" | "canvas" | "ai" | "mail" | "lan" | "about";
 
 interface SettingsPageProps {
   initialTab?: SettingsTab;
   onRefresh?: () => Promise<void> | void;
+  semesters?: Semester[];
+  activeSemesterId?: string | null;
+  semestersLoading?: boolean;
+  onCreateSemester?: () => void;
+  onEditSemester?: (semester: Semester) => void;
+  onActivateSemester?: (semester: Semester) => Promise<void>;
+  onArchiveSemester?: (semester: Semester, archived: boolean) => Promise<void>;
+  onDeleteSemester?: (semester: Semester) => Promise<void>;
+  onDatesSemester?: (semester: Semester) => void;
 }
 
 const themeOptions: Array<{
@@ -56,8 +67,30 @@ const accentOptions: Array<{
   { id: "plum", key: "settings.accent.plum", primary: "#7c3aed", container: "#ede9fe" },
 ];
 
-export function SettingsPage({ initialTab = "general", onRefresh }: SettingsPageProps) {
-  const { language, setLanguage, t, themeMode, setThemeMode, accentColor, setAccentColor } = usePreferences();
+export function SettingsPage({
+  initialTab = "general",
+  onRefresh,
+  semesters = [],
+  activeSemesterId = null,
+  semestersLoading = false,
+  onCreateSemester,
+  onEditSemester,
+  onActivateSemester,
+  onArchiveSemester,
+  onDeleteSemester,
+  onDatesSemester,
+}: SettingsPageProps) {
+  const {
+    language,
+    setLanguage,
+    t,
+    themeMode,
+    setThemeMode,
+    resolvedTheme,
+    accentColor,
+    setAccentColor,
+    dynamicPalette,
+  } = usePreferences();
   const { info, error } = useAppInfo();
   const [calendarRange, setCalendarRange] = useCalendarRange();
   const [activeTab, setActiveTab] = useState<SettingsTab>(initialTab);
@@ -65,20 +98,37 @@ export function SettingsPage({ initialTab = "general", onRefresh }: SettingsPage
   const [canvasNotice, setCanvasNotice] = useState<string | null>(null);
 
   const isWindows = info?.platform === "windows";
+  const supportsWidget = info?.platform === "windows" || info?.platform === "android";
+
+  const availableAccents = dynamicPalette?.available
+    ? [
+        {
+          id: "dynamic" as const,
+          key: "settings.accent.dynamic" as const,
+          primary: dynamicPalette[resolvedTheme].primary,
+          container: dynamicPalette[resolvedTheme].primaryContainer,
+        },
+        ...accentOptions,
+      ]
+    : accentOptions;
 
   useEffect(() => {
     setActiveTab(initialTab);
   }, [initialTab]);
 
   useEffect(() => {
-    if (!isWindows && (activeTab === "widget" || activeTab === "ai" || activeTab === "mail")) {
+    if (!isWindows && (activeTab === "ai" || activeTab === "mail")) {
       setActiveTab("general");
     }
-  }, [isWindows, activeTab]);
+    if (!supportsWidget && activeTab === "widget") {
+      setActiveTab("general");
+    }
+  }, [isWindows, supportsWidget, activeTab]);
 
   const tabs: Array<{ id: SettingsTab; icon: IconName; label: string }> = [
     { id: "general", icon: "sun", label: t("settings.tabGeneral") },
-    ...(isWindows
+    { id: "semesters", icon: "graduation", label: t("settings.tabSemesters") },
+    ...(supportsWidget
       ? [{ id: "widget" as const, icon: "monitor" as const, label: t("settings.tabWidget") }]
       : []),
     { id: "canvas", icon: "clock", label: t("settings.tabCanvas") },
@@ -190,7 +240,7 @@ export function SettingsPage({ initialTab = "general", onRefresh }: SettingsPage
               </div>
             </div>
             <div className="accent-swatch-grid" role="radiogroup" aria-label={t("settings.accentColor")}>
-              {accentOptions.map((option) => {
+              {availableAccents.map((option) => {
                 const active = accentColor === option.id;
                 return (
                   <button
@@ -267,11 +317,31 @@ export function SettingsPage({ initialTab = "general", onRefresh }: SettingsPage
             </p>
           </section>
 
+          <ReminderSettingsCard />
+
           {isWindows && <PlatformAppAutostart />}
         </div>
       )}
 
-      {activeTab === "widget" && isWindows && (
+      {activeTab === "semesters" && (
+        <div className="settings-stack" role="tabpanel">
+          <SemestersPage
+            semesters={semesters}
+            activeSemesterId={activeSemesterId}
+            loading={semestersLoading}
+            onCreate={() => onCreateSemester?.()}
+            onEdit={(semester) => onEditSemester?.(semester)}
+            onActivate={(semester) => onActivateSemester?.(semester) ?? Promise.resolve()}
+            onArchive={(semester, archived) =>
+              onArchiveSemester?.(semester, archived) ?? Promise.resolve()
+            }
+            onDelete={(semester) => onDeleteSemester?.(semester) ?? Promise.resolve()}
+            onDates={(semester) => onDatesSemester?.(semester)}
+          />
+        </div>
+      )}
+
+      {activeTab === "widget" && supportsWidget && (
         <div className="settings-stack" role="tabpanel">
           <PlatformWidgetSettings />
         </div>

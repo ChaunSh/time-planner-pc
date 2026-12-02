@@ -420,14 +420,46 @@ impl Database {
 
     pub fn accept_ai_suggestion(&self, suggestion_id: &str, input: CreateEventInput) -> Result<(), String> {
         if input.semester_id.is_some() { return Err("AI event cannot set a semester here".into()); }
-        let values = validate_event_values(&input.title, "personal", &input.start_at, &input.end_at, false, input.location.as_deref(), input.description.as_deref())?;
+        let requested_type = if input.event_type.trim().is_empty() {
+            "activity"
+        } else {
+            input.event_type.trim()
+        };
+        let values = validate_event_values(
+            &input.title,
+            requested_type,
+            &input.start_at,
+            &input.end_at,
+            input.all_day,
+            input.location.as_deref(),
+            input.description.as_deref(),
+            input.repeat_pattern.as_deref(),
+            input.repeat_until.as_deref(),
+            input.course_id.as_deref(),
+        )?;
         let mut conn = self.conn.lock().map_err(|_| "Local database lock is unavailable")?;
         let tx = conn.transaction().map_err(|e| format!("Cannot start AI review: {e}"))?;
         let status: Option<String> = tx.query_row("SELECT status FROM ai_activity_suggestions WHERE id=?1", params![suggestion_id], |r| r.get(0)).optional().map_err(|e| format!("Cannot read AI review: {e}"))?;
         if status.as_deref() != Some("pending") { return Err("AI suggestion is missing or already reviewed".into()); }
         let id = Uuid::new_v4().to_string();
         let now = Utc::now().to_rfc3339();
-        tx.execute("INSERT INTO calendar_events (id,semester_id,title,description,location,start_at,end_at,all_day,event_type,completed,source,created_at,updated_at) VALUES (?1,NULL,?2,?3,?4,?5,?6,0,'personal',0,'local',?7,?7)", params![id,values.title,values.description,values.location,values.start_at,values.end_at,now]).map_err(|e| format!("Cannot create AI event: {e}"))?;
+        tx.execute(
+            "INSERT INTO calendar_events (id,semester_id,title,description,location,start_at,end_at,all_day,event_type,completed,source,repeat_pattern,repeat_until,course_id,created_at,updated_at) VALUES (?1,NULL,?2,?3,?4,?5,?6,?7,?8,0,'local',?9,?10,?11,?12,?12)",
+            params![
+                id,
+                values.title,
+                values.description,
+                values.location,
+                values.start_at,
+                values.end_at,
+                values.all_day as i64,
+                values.event_type,
+                values.repeat_pattern,
+                values.repeat_until,
+                values.course_id,
+                now
+            ],
+        ).map_err(|e| format!("Cannot create AI event: {e}"))?;
         let changed = tx.execute("UPDATE ai_activity_suggestions SET status='accepted',reviewed_at=?2,event_id=?3 WHERE id=?1 AND status='pending'", params![suggestion_id,now,id]).map_err(|e| format!("Cannot save AI review: {e}"))?;
         if changed != 1 { return Err("AI suggestion was already reviewed".into()); }
         tx.commit().map_err(|e| format!("Cannot commit AI review: {e}"))

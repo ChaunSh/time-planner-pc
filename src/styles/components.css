@@ -24,8 +24,7 @@
 }
 
 .btn:active {
-  border-radius: var(--shape-lg);
-  transform: translateY(0) scale(0.985);
+  transform: translateY(0) scale(0.975);
 }
 
 .btn:disabled {
@@ -1092,4 +1091,151 @@ input[type="number"]::-webkit-inner-spin-button {
   background: var(--on-primary);
   color: var(--primary);
   transform: translateX(19px);
+}
+
+/* =========================================================
+   Material 3 Expressive Tactile Feedback (State Layer & Spring Press)
+   ========================================================= */
+.btn,
+.icon-button,
+.nav-item,
+.mobile-nav__item,
+.segmented__item,
+.view-switch__item,
+.settings-tabs__item,
+.ai-pill-tabs__item,
+.ai-filter-chip,
+.todo-summary-card,
+.accent-swatch,
+.lan-discovery-row,
+.m3-select-trigger,
+.m3-picker-trigger,
+.m3-select-option,
+.m3-cal-day,
+.deadline-inline-chip,
+.agenda-check {
+  position: relative;
+  isolation: isolate;
+}
+
+.m3e-ripple-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  overflow: clip;
+  pointer-events: none;
+}
+
+.m3e-ripple {
+  position: absolute;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.14;
+  pointer-events: none;
+  transform: scale(0.08);
+  transform-origin: center;
+  transition:
+    transform 400ms cubic-bezier(0.2, 0, 0, 1),
+    opacity 260ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.m3e-ripple--active {
+  transform: scale(1);
+}
+
+.m3e-ripple--fade {
+  opacity: 0;
+}
+
+.btn--filled .m3e-ripple {
+  opacity: 0.22;
+}
+
+/* Expressive spring tactile compression while preserving exact pill/capsule shape */
+.btn.m3e-pressed,
+.btn:active:not(:disabled) {
+  transform: scale(0.968);
+  transition:
+    transform 150ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    box-shadow var(--motion-effects-fast),
+    background var(--motion-effects-fast);
+}
+
+.icon-button.m3e-pressed,
+.icon-button:active:not(:disabled) {
+  transform: scale(0.92);
+  transition:
+    transform 150ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    background var(--motion-effects-fast);
+}
+
+.nav-item.m3e-pressed,
+.nav-item:active {
+  transform: scale(0.975);
+}
+
+.mobile-nav__item.m3e-pressed,
+.mobile-nav__item:active {
+  transform: scale(0.94);
+  transition:
+    transform 150ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    background var(--motion-effects-fast),
+    color var(--motion-effects-fast);
+}
+
+.segmented__item.m3e-pressed,
+.view-switch__item.m3e-pressed,
+.settings-tabs__item.m3e-pressed,
+.ai-pill-tabs__item.m3e-pressed,
+.ai-filter-chip.m3e-pressed,
+.deadline-inline-chip.m3e-pressed {
+  transform: scale(0.965);
+}
+
+.todo-summary-card.m3e-pressed,
+.accent-swatch.m3e-pressed,
+.lan-discovery-row.m3e-pressed,
+.m3-select-trigger.m3e-pressed,
+.m3-picker-trigger.m3e-pressed,
+.m3-select-option.m3e-pressed,
+.m3-cal-day.m3e-pressed {
+  transform: scale(0.97);
+}
+
+.agenda-check.m3e-pressed {
+  transform: scale(0.88);
+}
+
+/* Prevent sticky hover lift on touchscreens while keeping full hover polish on desktop */
+@media (hover: none) {
+  .btn:hover:not(.m3e-pressed),
+  .icon-button:hover:not(.m3e-pressed),
+  .nav-item:hover:not(.m3e-pressed),
+  .todo-summary-card:hover:not(.m3e-pressed),
+  .accent-swatch:hover:not(.m3e-pressed) {
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .m3e-ripple {
+    display: none;
+  }
+
+  .btn.m3e-pressed,
+  .icon-button.m3e-pressed,
+  .nav-item.m3e-pressed,
+  .mobile-nav__item.m3e-pressed,
+  .segmented__item.m3e-pressed,
+  .view-switch__item.m3e-pressed,
+  .settings-tabs__item.m3e-pressed,
+  .ai-pill-tabs__item.m3e-pressed,
+  .ai-filter-chip.m3e-pressed,
+  .todo-summary-card.m3e-pressed,
+  .accent-swatch.m3e-pressed,
+  .lan-discovery-row.m3e-pressed {
+    transform: none;
+  }
 }

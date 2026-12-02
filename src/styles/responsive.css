@@ -143,7 +143,7 @@
   }
 
   .mobile-nav__item:active {
-    border-radius: var(--shape-md);
+    transform: scale(0.94);
   }
 
   .mobile-nav__item.is-active {

@@ -181,6 +181,25 @@ impl Database {
         Ok(())
     }
 
+    #[cfg(any(target_os = "android", test))]
+    pub fn update_lan_peer_endpoint(
+        &self,
+        peer_id: &str,
+        address: &str,
+        port: i64,
+    ) -> Result<(), String> {
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| "Local database lock is unavailable".to_string())?;
+        conn.execute(
+            "UPDATE lan_peers SET address = ?1, port = ?2 WHERE id = ?3",
+            params![address, port, peer_id],
+        )
+        .map_err(|error| format!("Cannot update LAN peer endpoint: {error}"))?;
+        Ok(())
+    }
+
     pub fn delete_lan_peer(&self, peer_id: &str) -> Result<(), String> {
         let conn = self
             .conn
@@ -494,6 +513,16 @@ impl Database {
             rows.retain(|item| {
                 ids.deadlines.contains(&item.id) || ids.deadline_uids.contains(&item.canvas_uid)
             });
+            let found_ids: HashSet<&str> = rows.iter().map(|item| item.id.as_str()).collect();
+            for id in &ids.deadlines {
+                if !found_ids.contains(id.as_str()) {
+                    deletions.push(SyncDeletion {
+                        entity_type: "deadline".to_string(),
+                        entity_id: id.clone(),
+                        deleted_at: now.clone(),
+                    });
+                }
+            }
             rows
         };
 
@@ -742,8 +771,9 @@ impl Database {
                 .execute(
                     "INSERT INTO calendar_events
                         (id, semester_id, title, description, location, start_at, end_at, all_day,
-                         event_type, completed, source, created_at, updated_at)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
+                         event_type, completed, source, repeat_pattern, repeat_until, course_id,
+                         created_at, updated_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)
                      ON CONFLICT(id) DO UPDATE SET
                         semester_id = excluded.semester_id,
                         title = excluded.title,
@@ -755,6 +785,9 @@ impl Database {
                         event_type = excluded.event_type,
                         completed = excluded.completed,
                         source = excluded.source,
+                        repeat_pattern = excluded.repeat_pattern,
+                        repeat_until = excluded.repeat_until,
+                        course_id = excluded.course_id,
                         updated_at = excluded.updated_at",
                     params![
                         event.id,
@@ -768,6 +801,9 @@ impl Database {
                         event.event_type,
                         event.completed as i64,
                         event.source,
+                        event.repeat_pattern,
+                        event.repeat_until,
+                        event.course_id,
                         event.created_at,
                         event.updated_at
                     ],
@@ -809,7 +845,7 @@ impl Database {
                         planned_at = excluded.planned_at,
                         updated_at = excluded.updated_at",
                     params![
-                        id,
+                        &id,
                         deadline.canvas_uid,
                         deadline.title,
                         deadline.course_name,
@@ -827,6 +863,14 @@ impl Database {
                     ],
                 )
                 .map_err(|error| format!("Cannot apply authoritative Canvas deadline: {error}"))?;
+            upsert_synced_todo_state(
+                &transaction,
+                &id,
+                deadline.removed,
+                deadline.auto_completed,
+                deadline.auto_complete_suppressed,
+                deadline.source_url.as_deref(),
+            )?;
             if existed { summary.updated += 1 } else { summary.inserted += 1 }
         }
 
@@ -1176,8 +1220,9 @@ impl Database {
                 .execute(
                     "INSERT INTO calendar_events
                         (id, semester_id, title, description, location, start_at, end_at, all_day,
-                         event_type, completed, source, created_at, updated_at)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
+                         event_type, completed, source, repeat_pattern, repeat_until, course_id,
+                         created_at, updated_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)
                      ON CONFLICT(id) DO UPDATE SET
                         semester_id = excluded.semester_id,
                         title = excluded.title,
@@ -1189,6 +1234,9 @@ impl Database {
                         event_type = excluded.event_type,
                         completed = excluded.completed,
                         source = excluded.source,
+                        repeat_pattern = excluded.repeat_pattern,
+                        repeat_until = excluded.repeat_until,
+                        course_id = excluded.course_id,
                         updated_at = excluded.updated_at",
                     params![
                         &event.id,
@@ -1202,6 +1250,9 @@ impl Database {
                         &event.event_type,
                         event.completed as i64,
                         &event.source,
+                        event.repeat_pattern.as_deref(),
+                        event.repeat_until.as_deref(),
+                        event.course_id.as_deref(),
                         &event.created_at,
                         &event.updated_at
                     ],
@@ -1211,6 +1262,10 @@ impl Database {
         }
 
         for deadline in bundle.canvas_deadlines {
+            if deletion_blocks_record(&transaction, "deadline", &deadline.id, &deadline.updated_at)? {
+                summary.skipped += 1;
+                continue;
+            }
             let existing: Option<(String, String)> = transaction
                 .query_row(
                     "SELECT id, updated_at FROM canvas_deadlines WHERE canvas_uid = ?1",
@@ -1254,7 +1309,7 @@ impl Database {
                         planned_at = excluded.planned_at,
                         updated_at = excluded.updated_at",
                     params![
-                        id,
+                        &id,
                         &deadline.canvas_uid,
                         &deadline.title,
                         deadline.course_name.as_deref(),
@@ -1272,6 +1327,14 @@ impl Database {
                     ],
                 )
                 .map_err(|error| format!("Cannot merge synced Canvas deadline: {error}"))?;
+            upsert_synced_todo_state(
+                &transaction,
+                &id,
+                deadline.removed,
+                deadline.auto_completed,
+                deadline.auto_complete_suppressed,
+                deadline.source_url.as_deref(),
+            )?;
             if existed { summary.updated += 1 } else { summary.inserted += 1 }
         }
 
@@ -1486,6 +1549,7 @@ fn local_updated_at(
         "courses" => "SELECT updated_at FROM courses WHERE id = ?1",
         "class_sessions" => "SELECT updated_at FROM class_sessions WHERE id = ?1",
         "calendar_events" => "SELECT updated_at FROM calendar_events WHERE id = ?1",
+        "canvas_deadlines" => "SELECT updated_at FROM canvas_deadlines WHERE id = ?1",
         "schedule_exceptions" => "SELECT updated_at FROM schedule_exceptions WHERE id = ?1",
         "semester_dates" => "SELECT updated_at FROM semester_dates WHERE id = ?1",
         _ => return Err("Unsupported sync entity table".to_string()),
@@ -1524,6 +1588,7 @@ fn apply_sync_deletion(
         "course" => ("courses", "DELETE FROM courses WHERE id = ?1"),
         "session" => ("class_sessions", "DELETE FROM class_sessions WHERE id = ?1"),
         "event" => ("calendar_events", "DELETE FROM calendar_events WHERE id = ?1"),
+        "deadline" => ("canvas_deadlines", "DELETE FROM canvas_deadlines WHERE id = ?1"),
         "schedule_exception" => (
             "schedule_exceptions",
             "DELETE FROM schedule_exceptions WHERE id = ?1",
@@ -1870,7 +1935,8 @@ fn read_sync_events(conn: &Connection) -> Result<Vec<SyncEvent>, String> {
     let mut statement = conn
         .prepare(
             "SELECT id, semester_id, title, description, location, start_at, end_at, all_day,
-                    event_type, completed, source, created_at, updated_at
+                    event_type, completed, source, repeat_pattern, repeat_until, course_id,
+                    created_at, updated_at
              FROM calendar_events
              ORDER BY start_at ASC",
         )
@@ -1889,8 +1955,11 @@ fn read_sync_events(conn: &Connection) -> Result<Vec<SyncEvent>, String> {
                 event_type: row.get(8)?,
                 completed: row.get::<_, i64>(9)? != 0,
                 source: row.get(10)?,
-                created_at: row.get(11)?,
-                updated_at: row.get(12)?,
+                repeat_pattern: row.get(11)?,
+                repeat_until: row.get(12)?,
+                course_id: row.get(13)?,
+                created_at: row.get(14)?,
+                updated_at: row.get(15)?,
             })
         })
         .map_err(|error| format!("Cannot read sync events: {error}"))?
@@ -1898,14 +1967,65 @@ fn read_sync_events(conn: &Connection) -> Result<Vec<SyncEvent>, String> {
         .map_err(|error| format!("Cannot decode sync events: {error}"))
 }
 
+fn upsert_synced_todo_state(
+    transaction: &rusqlite::Transaction<'_>,
+    deadline_id: &str,
+    removed: bool,
+    auto_completed: bool,
+    auto_complete_suppressed: bool,
+    source_url: Option<&str>,
+) -> Result<(), String> {
+    if !removed && !auto_completed && !auto_complete_suppressed && source_url.is_none() {
+        transaction
+            .execute(
+                "UPDATE todo_item_state
+                 SET removed = 0, removed_at = NULL, auto_completed = 0, auto_complete_suppressed = 0
+                 WHERE deadline_id = ?1",
+                params![deadline_id],
+            )
+            .map_err(|error| format!("Cannot clear synced ToDo state: {error}"))?;
+        return Ok(());
+    }
+    let removed_at = if removed {
+        Some(Utc::now().to_rfc3339())
+    } else {
+        None
+    };
+    transaction
+        .execute(
+            "INSERT INTO todo_item_state
+                (deadline_id, removed, removed_at, auto_completed, auto_complete_suppressed, source_url)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+             ON CONFLICT(deadline_id) DO UPDATE SET
+                removed = excluded.removed,
+                removed_at = CASE WHEN excluded.removed = 1 THEN COALESCE(todo_item_state.removed_at, excluded.removed_at) ELSE NULL END,
+                auto_completed = excluded.auto_completed,
+                auto_complete_suppressed = excluded.auto_complete_suppressed,
+                source_url = COALESCE(excluded.source_url, todo_item_state.source_url)",
+            params![
+                deadline_id,
+                removed as i64,
+                removed_at,
+                auto_completed as i64,
+                auto_complete_suppressed as i64,
+                source_url,
+            ],
+        )
+        .map_err(|error| format!("Cannot sync ToDo state: {error}"))?;
+    Ok(())
+}
+
 fn read_sync_deadlines(conn: &Connection) -> Result<Vec<SyncDeadline>, String> {
     let mut statement = conn
         .prepare(
-            "SELECT id, canvas_uid, title, course_name, due_at, description, submission_status,
-                    last_synced_at, created_at, updated_at, all_day, is_cancelled, timezone,
-                    due_override_at, planned_at
-             FROM canvas_deadlines
-             ORDER BY due_at ASC",
+            "SELECT d.id, d.canvas_uid, d.title, d.course_name, d.due_at, d.description,
+                    d.submission_status, d.last_synced_at, d.created_at, d.updated_at,
+                    d.all_day, d.is_cancelled, d.timezone, d.due_override_at, d.planned_at,
+                    COALESCE(s.removed, 0), COALESCE(s.auto_completed, 0),
+                    COALESCE(s.auto_complete_suppressed, 0), s.source_url
+             FROM canvas_deadlines d
+             LEFT JOIN todo_item_state s ON s.deadline_id = d.id
+             ORDER BY d.due_at ASC",
         )
         .map_err(|error| format!("Cannot prepare sync deadlines: {error}"))?;
     statement
@@ -1926,6 +2046,10 @@ fn read_sync_deadlines(conn: &Connection) -> Result<Vec<SyncDeadline>, String> {
                 timezone: row.get(12)?,
                 due_override_at: row.get(13)?,
                 planned_at: row.get(14)?,
+                removed: row.get::<_, i64>(15)? != 0,
+                auto_completed: row.get::<_, i64>(16)? != 0,
+                auto_complete_suppressed: row.get::<_, i64>(17)? != 0,
+                source_url: row.get(18)?,
             })
         })
         .map_err(|error| format!("Cannot read sync deadlines: {error}"))?

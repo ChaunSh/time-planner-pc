@@ -7,7 +7,8 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import type { AccentColor, Language, ThemeMode } from "../types";
+import { platformLoadDynamicPalette, platformSyncSystemBars } from "@platform";
+import type { AccentColor, DynamicColorScheme, DynamicPalette, Language, ThemeMode } from "../types";
 
 const en = {
   "app.name": "HKUST Scheduler",
@@ -18,12 +19,53 @@ const en = {
   "window.close": "Close",
   "nav.calendar": "Calendar",
   "nav.courses": "Courses",
+  "nav.activities": "Activities",
   "nav.semesters": "Semesters",
   "nav.canvas": "To Do",
   "nav.ai": "AI review",
   "nav.emailParsing": "Email parsing",
   "nav.aiResults": "AI results",
   "nav.settings": "Settings",
+  "settings.tabSemesters": "Semesters",
+  "calendar.typeActivity": "Activity",
+  "ai.eventCategory": "Category",
+  "activities.count": "{count} activities",
+  "activities.add": "Add activity",
+  "activities.edit": "Edit activity",
+  "activities.hint": "Manage one-time or recurring activities with time, location and notes.",
+  "activities.emptyTitle": "No activities yet",
+  "activities.emptyHint": "Add club meetings, seminars, sports or personal recurring activities.",
+  "activities.filterAll": "All",
+  "activities.filterRecurring": "Recurring",
+  "activities.filterOnce": "One-time",
+  "activities.name": "Activity name",
+  "activities.namePlaceholder": "e.g. Robotics Club Weekly Sync",
+  "activities.location": "Location",
+  "activities.notes": "Notes",
+  "activities.repeat": "Repeat",
+  "activities.repeatNone": "Does not repeat",
+  "activities.repeatWeekly": "Every week",
+  "activities.repeatOdd": "Odd weeks",
+  "activities.repeatEven": "Even weeks",
+  "activities.repeatUntil": "Repeat until",
+  "activities.repeatUntilHint": "Optional; defaults to the active semester end date (or 6 months).",
+  "activities.saved": "Activity saved.",
+  "activities.deleted": "Activity deleted.",
+  "activities.deleteConfirm": "Delete this activity from the schedule?",
+  "courses.exams": "Exams",
+  "courses.examsTitle": "Course exams",
+  "courses.examsHint": "Add midterms, quizzes or final exams for this course. They appear on the calendar in the same color as To Do.",
+  "courses.addExam": "Add exam",
+  "courses.editExam": "Edit exam",
+  "courses.examTitle": "Exam title",
+  "courses.examTitlePlaceholder": "e.g. Midterm Exam",
+  "courses.examLocation": "Location",
+  "courses.examNotes": "Notes",
+  "courses.examEmpty": "No exams scheduled for this course yet.",
+  "courses.examSaved": "Exam saved.",
+  "courses.examDeleted": "Exam deleted.",
+  "courses.examDeleteConfirm": "Delete this exam?",
+  "courses.examCount": "{count} exams",
   "common.cancel": "Cancel",
   "common.save": "Save",
   "common.close": "Close",
@@ -242,7 +284,7 @@ const en = {
   "canvas.eventsCount": "{count} deadlines",
   "canvas.parseSummary": "{count} deadlines found",
   "canvas.feedTitle": "Canvas feed sync",
-  "canvas.feedBody": "Store the private Canvas Calendar Feed URL in Windows Credential Manager. The URL is never returned to the interface, logged, or synchronized.",
+  "canvas.feedBody": "Store the private Canvas Calendar Feed URL in this device's secure storage (Windows Credential Manager / Android Keystore). The URL is never returned to the interface, logged, or synchronized.",
   "canvas.feedUrl": "Calendar Feed URL",
   "canvas.feedUrlPlaceholder": "https://canvas.example.edu/feeds/calendars/user.ics",
   "canvas.feedSave": "Save URL",
@@ -258,7 +300,7 @@ const en = {
   "canvas.feedAutoRefresh": "Automatic refresh",
   "canvas.feedOff": "Off",
   "canvas.feedEveryMinutes": "{minutes} min",
-  "canvas.feedSecureUnavailable": "Windows secure storage is unavailable.",
+  "canvas.feedSecureUnavailable": "Device secure storage is unavailable.",
   "canvas.feedClearConfirm": "Remove the stored Canvas feed URL?",
   "canvas.feedError": "Canvas feed operation failed.",
   "canvas.feedPasteHint": "You can still paste ICS content on any platform.",
@@ -310,7 +352,8 @@ const en = {
   "todo.pinnedInWidget": "Pinned to widget",
   "canvas.openUrl": "Open Canvas",
   "settings.accentColor": "Theme color",
-  "settings.accentColorBody": "Choose an expressive Material 3 color palette for the app and desktop widget.",
+  "settings.accentColorBody": "Choose an expressive Material 3 color palette for the app and widget.",
+  "settings.accent.dynamic": "Wallpaper",
   "settings.accent.indigo": "Indigo",
   "settings.accent.ocean": "Ocean",
   "settings.accent.teal": "Teal",
@@ -320,7 +363,16 @@ const en = {
   "settings.accent.rose": "Rose",
   "settings.accent.plum": "Plum",
   "settings.tabGeneral": "General",
-  "settings.tabWidget": "Desktop widget",
+  "settings.tabWidget": "Widget",
+  "settings.androidWidgetTitle": "Android home widget",
+  "settings.androidWidgetBody": "Add HKUST Scheduler to your Android home screen to view upcoming classes and To Do items at a glance.",
+  "settings.androidWidgetCompactHint": "Show only upcoming schedule items without the To Do section.",
+  "widget.androidPinButton": "Add to home screen",
+  "widget.androidPinRequested": "Sent a widget pin request to your launcher.",
+  "widget.androidPinManualHint": "Long-press an empty space on your home screen, open Widgets, and drag HKUST Scheduler onto the screen.",
+  "widget.androidPlacedCount": "{count} on home screen",
+  "widget.androidNotPlaced": "Not added yet",
+  "widget.androidRefreshed": "Home screen widget refreshed.",
   "settings.widgetShow": "Show widget",
   "settings.widgetPositionTitle": "Desktop corner positioning",
   "settings.widgetPositionBody": "Snap the desktop widget to any screen corner with balanced margins, automatically avoiding the taskbar on every display.",
@@ -416,6 +468,27 @@ const en = {
   "settings.lanRemoteIssues": "Windows authority",
   "settings.lanRemove": "Remove device",
   "settings.lanRemoveConfirm": "Remove this paired device and its sync token?",
+  "settings.lanQrTitle": "Scan to pair",
+  "settings.lanQrHint": "Scan this QR code from Android to fill the address, port, pairing code and TLS fingerprint automatically.",
+  "settings.lanScanQr": "Scan QR to pair",
+  "settings.lanScanning": "Opening camera…",
+  "settings.lanQrInvalid": "This QR code is not a valid HKUST Scheduler pairing code.",
+  "settings.lanQrPaired": "Paired via QR code with {name}.",
+  "settings.remindersTitle": "Event start notifications",
+  "settings.remindersBody": "Send native OS notifications before any scheduled course, event or deadline starts. Multiple lead times apply to all events.",
+  "settings.remindersEnable": "Enable event start notifications",
+  "settings.remindersLeadTimes": "Notify before event starts",
+  "settings.remindersAtStart": "At start",
+  "settings.remindersMinutesBefore": "{minutes} min before",
+  "settings.remindersCustomPlaceholder": "Custom min",
+  "settings.remindersAdd": "Add",
+  "settings.remindersKeepAlive": "Lightweight background push service",
+  "settings.remindersKeepAliveHint": "Keeps a minimal foreground service alive on Android so scheduled alarms fire reliably in the background.",
+  "settings.remindersPermissionMissing": "System notification permission is disabled. Grant permission so reminders can be delivered.",
+  "settings.remindersGrantPermission": "Grant permission",
+  "settings.remindersTest": "Send test notification",
+  "settings.remindersTestSent": "Test notification sent to the system channel.",
+  "settings.remindersTestFailed": "Unable to send test notification.",
   "settings.mailTitle": "Microsoft 365 email service",
   "settings.mailBody": "Windows-only background process over a per-user Named Pipe. Email bodies, attachments and tokens stay out of the webview and Android.",
   "settings.mailRunning": "Running",
@@ -649,12 +722,53 @@ const zh: Record<MessageKey, string> = {
   "window.close": "关闭",
   "nav.calendar": "日历",
   "nav.courses": "课程",
+  "nav.activities": "活动",
   "nav.semesters": "学期",
   "nav.canvas": "To Do",
   "nav.ai": "AI 审核",
   "nav.emailParsing": "邮件解析",
   "nav.aiResults": "AI 结果",
   "nav.settings": "设置",
+  "settings.tabSemesters": "学期",
+  "calendar.typeActivity": "活动",
+  "ai.eventCategory": "事件类型",
+  "activities.count": "共 {count} 项活动",
+  "activities.add": "添加活动",
+  "activities.edit": "编辑活动",
+  "activities.hint": "管理单次或每周/单双周重复的活动，包含时间、地点与备注。",
+  "activities.emptyTitle": "还没有活动",
+  "activities.emptyHint": "在这里添加社团例会、讲座、研讨会或周期性个人活动。",
+  "activities.filterAll": "全部",
+  "activities.filterRecurring": "周期重复",
+  "activities.filterOnce": "单次活动",
+  "activities.name": "活动名称",
+  "activities.namePlaceholder": "例如：社团例会 / 学术讲座",
+  "activities.location": "地点",
+  "activities.notes": "备注",
+  "activities.repeat": "重复规则",
+  "activities.repeatNone": "不重复",
+  "activities.repeatWeekly": "每周重复",
+  "activities.repeatOdd": "单周重复",
+  "activities.repeatEven": "双周重复",
+  "activities.repeatUntil": "重复截止日期",
+  "activities.repeatUntilHint": "可选；留空则默认持续到当前学期结束（或 6 个月）。",
+  "activities.saved": "活动已保存。",
+  "activities.deleted": "活动已删除。",
+  "activities.deleteConfirm": "确定删除这项活动吗？",
+  "courses.exams": "考试",
+  "courses.examsTitle": "课程考试",
+  "courses.examsHint": "为该课程添加期中、测验或期末考试；考试将在日历中以与 To Do 相同的颜色标出。",
+  "courses.addExam": "添加考试",
+  "courses.editExam": "编辑考试",
+  "courses.examTitle": "考试标题",
+  "courses.examTitlePlaceholder": "例如：期中考试 / Final Exam",
+  "courses.examLocation": "地点",
+  "courses.examNotes": "备注",
+  "courses.examEmpty": "该课程还没有添加考试。",
+  "courses.examSaved": "考试已保存。",
+  "courses.examDeleted": "考试已删除。",
+  "courses.examDeleteConfirm": "确定删除这场考试吗？",
+  "courses.examCount": "{count} 场考试",
   "common.cancel": "取消",
   "common.save": "保存",
   "common.close": "关闭",
@@ -873,7 +987,7 @@ const zh: Record<MessageKey, string> = {
   "canvas.eventsCount": "{count} 个截止日期",
   "canvas.parseSummary": "找到 {count} 个截止日期",
   "canvas.feedTitle": "Canvas 订阅同步",
-  "canvas.feedBody": "Canvas 日历订阅 URL 含有访问令牌，将保存到 Windows 凭据管理器；不会显示在界面、写入日志或参与同步。",
+  "canvas.feedBody": "Canvas 日历订阅 URL 含有访问令牌，将保存在本机安全存储（Windows 凭据管理器 / Android Keystore）；不会显示在界面、写入日志或参与同步。",
   "canvas.feedUrl": "日历订阅 URL",
   "canvas.feedUrlPlaceholder": "https://canvas.example.edu/feeds/calendars/user.ics",
   "canvas.feedSave": "保存 URL",
@@ -889,7 +1003,7 @@ const zh: Record<MessageKey, string> = {
   "canvas.feedAutoRefresh": "自动刷新",
   "canvas.feedOff": "关闭",
   "canvas.feedEveryMinutes": "{minutes} 分钟",
-  "canvas.feedSecureUnavailable": "Windows 安全存储不可用。",
+  "canvas.feedSecureUnavailable": "设备安全存储不可用。",
   "canvas.feedClearConfirm": "确定移除已保存的 Canvas 订阅 URL？",
   "canvas.feedError": "Canvas 订阅操作失败。",
   "canvas.feedPasteHint": "任何平台仍可继续粘贴 ICS 内容导入。",
@@ -941,7 +1055,8 @@ const zh: Record<MessageKey, string> = {
   "todo.pinnedInWidget": "已固定到小组件",
   "canvas.openUrl": "打开 Canvas",
   "settings.accentColor": "主题色",
-  "settings.accentColorBody": "从预设配色中选择应用与桌面小组件的 Material 3 主题色。",
+  "settings.accentColorBody": "从预设配色或安卓壁纸动态取色中选择应用与小组件的 Material 3 主题色。",
+  "settings.accent.dynamic": "壁纸取色",
   "settings.accent.indigo": "靛蓝",
   "settings.accent.ocean": "海蓝",
   "settings.accent.teal": "青翠",
@@ -952,6 +1067,15 @@ const zh: Record<MessageKey, string> = {
   "settings.accent.plum": "暮紫",
   "settings.tabGeneral": "常规",
   "settings.tabWidget": "桌面小组件",
+  "settings.androidWidgetTitle": "安卓桌面小组件",
+  "settings.androidWidgetBody": "将 HKUST Scheduler 添加到安卓桌面，随时查看接下来的课程与 To Do 待办任务。",
+  "settings.androidWidgetCompactHint": "仅显示接下来的日程安排，隐藏 To Do 待办区域。",
+  "widget.androidPinButton": "添加到桌面",
+  "widget.androidPinRequested": "已向系统桌面发送添加小组件请求。",
+  "widget.androidPinManualHint": "长按安卓桌面空白处，在「小组件」中找到 HKUST Scheduler 并拖放到桌面。",
+  "widget.androidPlacedCount": "已添加 {count} 个",
+  "widget.androidNotPlaced": "暂未添加",
+  "widget.androidRefreshed": "已刷新安卓桌面小组件。",
   "settings.widgetShow": "显示小组件",
   "settings.widgetPositionTitle": "桌面四角快捷定位",
   "settings.widgetPositionBody": "一键将小组件移动到桌面四个角落，自动适配多显示器、缩放比例并避开任务栏保留美观边距。",
@@ -1047,6 +1171,27 @@ const zh: Record<MessageKey, string> = {
   "settings.lanRemoteIssues": "Windows 权威端",
   "settings.lanRemove": "移除设备",
   "settings.lanRemoveConfirm": "移除该配对设备及其同步令牌？",
+  "settings.lanQrTitle": "扫码配对",
+  "settings.lanQrHint": "在安卓端扫描此二维码，自动填入局域网地址、端口、配对码与证书指纹并完成配对。",
+  "settings.lanScanQr": "扫码配对",
+  "settings.lanScanning": "正在打开相机…",
+  "settings.lanQrInvalid": "此二维码不是有效的 HKUST Scheduler 配对码。",
+  "settings.lanQrPaired": "已通过二维码与 {name} 完成配对。",
+  "settings.remindersTitle": "事件开始通知",
+  "settings.remindersBody": "通过系统通知通道在课程、日程或截止日期开始前提醒。可同时设置多个提前量，对全部事件生效。",
+  "settings.remindersEnable": "启用事件开始通知",
+  "settings.remindersLeadTimes": "提前提醒时间",
+  "settings.remindersAtStart": "开始时",
+  "settings.remindersMinutesBefore": "提前 {minutes} 分钟",
+  "settings.remindersCustomPlaceholder": "自定义分钟",
+  "settings.remindersAdd": "添加",
+  "settings.remindersKeepAlive": "轻量常驻后台推送服务",
+  "settings.remindersKeepAliveHint": "在安卓后台常驻极轻量的系统前台服务，保障熄屏或退后台后准时触发日程提醒。",
+  "settings.remindersPermissionMissing": "尚未开启系统通知权限，请先授权后再接收日程开始提醒。",
+  "settings.remindersGrantPermission": "前往授权",
+  "settings.remindersTest": "发送测试通知",
+  "settings.remindersTestSent": "已通过系统通道发送测试通知。",
+  "settings.remindersTestFailed": "无法发送测试通知。",
   "settings.mailTitle": "Microsoft 365 邮件服务",
   "settings.mailBody": "仅 Windows 的独立后台进程，通过当前用户 Named Pipe 通信；邮件正文、附件和令牌不会进入 WebView 或 Android。",
   "settings.mailRunning": "运行中",
@@ -1272,6 +1417,7 @@ const zh: Record<MessageKey, string> = {
 const messages: Record<Language, Record<MessageKey, string>> = { en, zh };
 
 const ACCENT_COLORS: readonly AccentColor[] = [
+  "dynamic",
   "indigo",
   "ocean",
   "teal",
@@ -1282,11 +1428,91 @@ const ACCENT_COLORS: readonly AccentColor[] = [
   "plum",
 ];
 
+const DYNAMIC_PALETTE_CACHE_KEY = "cp.dynamicPalette";
+
+const DYNAMIC_TOKEN_MAP: ReadonlyArray<[string, keyof DynamicColorScheme]> = [
+  ["--primary", "primary"],
+  ["--on-primary", "onPrimary"],
+  ["--primary-container", "primaryContainer"],
+  ["--on-primary-container", "onPrimaryContainer"],
+  ["--secondary", "secondary"],
+  ["--on-secondary", "onSecondary"],
+  ["--secondary-container", "secondaryContainer"],
+  ["--on-secondary-container", "onSecondaryContainer"],
+  ["--tertiary", "tertiary"],
+  ["--on-tertiary", "onTertiary"],
+  ["--tertiary-container", "tertiaryContainer"],
+  ["--on-tertiary-container", "onTertiaryContainer"],
+  ["--surface", "surface"],
+  ["--surface-dim", "surfaceDim"],
+  ["--surface-bright", "surfaceBright"],
+  ["--surface-container-lowest", "surfaceContainerLowest"],
+  ["--surface-container-low", "surfaceContainerLow"],
+  ["--surface-container", "surfaceContainer"],
+  ["--surface-container-high", "surfaceContainerHigh"],
+  ["--surface-container-highest", "surfaceContainerHighest"],
+  ["--on-surface", "onSurface"],
+  ["--on-surface-variant", "onSurfaceVariant"],
+  ["--outline", "outline"],
+  ["--outline-variant", "outlineVariant"],
+  ["--inverse-surface", "inverseSurface"],
+  ["--inverse-on-surface", "inverseOnSurface"],
+];
+
+function hexToRgbTriplet(hex: string): string | null {
+  const cleaned = hex.trim().replace(/^#/, "");
+  if (!/^[0-9a-fA-F]{6}$/.test(cleaned)) return null;
+  const r = parseInt(cleaned.slice(0, 2), 16);
+  const g = parseInt(cleaned.slice(2, 4), 16);
+  const b = parseInt(cleaned.slice(4, 6), 16);
+  return `${r} ${g} ${b}`;
+}
+
+function readCachedDynamicPalette(): DynamicPalette | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(DYNAMIC_PALETTE_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as DynamicPalette;
+    if (parsed?.available && parsed.light?.primary && parsed.dark?.primary) {
+      return parsed;
+    }
+  } catch {
+    // Ignore malformed cache.
+  }
+  return null;
+}
+
+function applyDynamicScheme(scheme: DynamicColorScheme | null, isDark: boolean) {
+  const style = document.documentElement.style;
+  if (!scheme) {
+    for (const [cssVar] of DYNAMIC_TOKEN_MAP) {
+      style.removeProperty(cssVar);
+    }
+    style.removeProperty("--glow");
+    return;
+  }
+  for (const [cssVar, key] of DYNAMIC_TOKEN_MAP) {
+    const value = scheme[key];
+    if (value) style.setProperty(cssVar, value);
+  }
+  const rgb = hexToRgbTriplet(scheme.primary);
+  if (rgb) {
+    style.setProperty(
+      "--glow",
+      isDark
+        ? `0 0 0 1px rgb(${rgb} / 12%), 0 20px 70px rgb(${rgb} / 20%)`
+        : `0 0 0 1px rgb(${rgb} / 10%), 0 18px 60px rgb(${rgb} / 16%)`,
+    );
+  }
+}
+
 interface PreferencesContextValue {
   language: Language;
   themeMode: ThemeMode;
   resolvedTheme: "light" | "dark";
   accentColor: AccentColor;
+  dynamicPalette: DynamicPalette | null;
   setLanguage: (language: Language) => void;
   setThemeMode: (mode: ThemeMode) => void;
   setAccentColor: (accent: AccentColor) => void;
@@ -1322,9 +1548,40 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
   const [themeMode, setThemeModeState] = useState<ThemeMode>(readThemeMode);
   const [accentColor, setAccentColorState] = useState<AccentColor>(readAccentColor);
   const [language, setLanguageState] = useState<Language>(readLanguage);
+  const [dynamicPalette, setDynamicPalette] = useState<DynamicPalette | null>(readCachedDynamicPalette);
   const [resolvedTheme, setResolvedTheme] = useState<"light" | "dark">(() =>
     themeMode === "system" ? systemTheme() : themeMode,
   );
+
+  useEffect(() => {
+    let active = true;
+    const refreshPalette = () => {
+      void platformLoadDynamicPalette()
+        .then((palette) => {
+          if (!active) return;
+          if (palette?.available && palette.light?.primary && palette.dark?.primary) {
+            setDynamicPalette(palette);
+            try {
+              window.localStorage.setItem(DYNAMIC_PALETTE_CACHE_KEY, JSON.stringify(palette));
+            } catch {
+              // Ignore storage quota errors.
+            }
+          } else {
+            setDynamicPalette(null);
+          }
+        })
+        .catch(() => {});
+    };
+    refreshPalette();
+    const onVisible = () => {
+      if (document.visibilityState === "visible") refreshPalette();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      active = false;
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, []);
 
   useEffect(() => {
     const media = window.matchMedia("(prefers-color-scheme: dark)");
@@ -1340,10 +1597,30 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
   }, [themeMode]);
 
   useEffect(() => {
+    const useDynamic = accentColor === "dynamic" && Boolean(dynamicPalette?.available);
     document.documentElement.dataset.theme = resolvedTheme;
-    document.documentElement.dataset.accent = accentColor;
+    document.documentElement.dataset.accent = useDynamic
+      ? "dynamic"
+      : accentColor === "dynamic"
+        ? "indigo"
+        : accentColor;
     document.documentElement.lang = language === "zh" ? "zh-CN" : "en";
-  }, [resolvedTheme, accentColor, language]);
+    applyDynamicScheme(
+      useDynamic && dynamicPalette ? dynamicPalette[resolvedTheme] : null,
+      resolvedTheme === "dark",
+    );
+
+    const computed = window.getComputedStyle(document.documentElement);
+    const surface = computed.getPropertyValue("--surface-container-low").trim();
+    const metaTheme = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+    if (metaTheme && surface) {
+      metaTheme.content = surface;
+    }
+    if (/^#[0-9a-fA-F]{6}$/.test(surface)) {
+      void platformSyncSystemBars(surface, resolvedTheme === "dark");
+    }
+    window.dispatchEvent(new CustomEvent("cp:theme-updated"));
+  }, [resolvedTheme, accentColor, language, dynamicPalette]);
 
   // Keep separate windows (e.g. main window <-> desktop widget) in sync live.
   useEffect(() => {
@@ -1394,12 +1671,13 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
       themeMode,
       resolvedTheme,
       accentColor,
+      dynamicPalette,
       setLanguage,
       setThemeMode,
       setAccentColor,
       t,
     }),
-    [language, themeMode, resolvedTheme, accentColor, setLanguage, setThemeMode, setAccentColor, t],
+    [language, themeMode, resolvedTheme, accentColor, dynamicPalette, setLanguage, setThemeMode, setAccentColor, t],
   );
 
   return <PreferencesContext.Provider value={value}>{children}</PreferencesContext.Provider>;

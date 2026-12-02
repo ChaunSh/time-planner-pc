@@ -6,7 +6,7 @@ import { M3Select } from "./M3Select";
 import { useAppInfo } from "../hooks/useAppInfo";
 import { usePreferences } from "../i18n";
 import { errorMessage } from "../services/tauri";
-import { winApi } from "../services/windowsApi";
+import { canvasFeedApi } from "../services/canvasFeedApi";
 import type { CanvasFeedStatus, CanvasFeedSyncResult } from "../types";
 
 interface CanvasFeedCardProps {
@@ -32,6 +32,8 @@ export function CanvasFeedCard({ onSynced }: CanvasFeedCardProps) {
   const [notice, setNotice] = useState<string | null>(null);
   const syncingRef = useRef(false);
 
+  const supported = info?.platform === "windows" || info?.platform === "android";
+
   const runSync = useCallback(
     async (quiet: boolean) => {
       if (syncingRef.current) return;
@@ -39,8 +41,8 @@ export function CanvasFeedCard({ onSynced }: CanvasFeedCardProps) {
       setSyncing(true);
       if (!quiet) setError(null);
       try {
-        const result = await winApi.syncCanvasFeed();
-        const next = await winApi.getCanvasFeedStatus();
+        const result = await canvasFeedApi.sync();
+        const next = await canvasFeedApi.getStatus();
         setStatus(next);
         onSynced(result);
         setNotice(
@@ -60,11 +62,11 @@ export function CanvasFeedCard({ onSynced }: CanvasFeedCardProps) {
   );
 
   useEffect(() => {
-    if (info?.platform !== "windows") return;
+    if (!supported) return;
     let cancelled = false;
     void (async () => {
       try {
-        const next = await winApi.getCanvasFeedStatus();
+        const next = await canvasFeedApi.getStatus();
         if (!cancelled) setStatus(next);
       } catch (cause) {
         if (!cancelled) setError(errorMessage(cause));
@@ -73,10 +75,10 @@ export function CanvasFeedCard({ onSynced }: CanvasFeedCardProps) {
     return () => {
       cancelled = true;
     };
-  }, [info?.platform]);
+  }, [supported]);
 
   useEffect(() => {
-    if (info?.platform !== "windows") return;
+    if (!supported) return;
     let disposed = false;
     const stops: Array<() => void> = [];
     const register = (promise: Promise<() => void>) => {
@@ -89,8 +91,8 @@ export function CanvasFeedCard({ onSynced }: CanvasFeedCardProps) {
     };
     register(
       listen("canvas-feed-synced", () => {
-        void winApi
-          .getCanvasFeedStatus()
+        void canvasFeedApi
+          .getStatus()
           .then((next) => {
             if (!disposed) setStatus(next);
           })
@@ -107,9 +109,9 @@ export function CanvasFeedCard({ onSynced }: CanvasFeedCardProps) {
       for (const stop of stops) stop();
       stops.length = 0;
     };
-  }, [info?.platform, t]);
+  }, [supported, t]);
 
-  if (info?.platform !== "windows") return null;
+  if (!supported) return null;
 
   const lastSync = formatTimestamp(status?.lastSyncedAt, locale);
 
@@ -117,7 +119,7 @@ export function CanvasFeedCard({ onSynced }: CanvasFeedCardProps) {
     setBusy(true);
     setError(null);
     try {
-      const next = await winApi.saveCanvasFeedUrl(url);
+      const next = await canvasFeedApi.saveUrl(url);
       setStatus(next);
       setUrl("");
       setNotice(t("canvas.feedSaved"));
@@ -133,7 +135,7 @@ export function CanvasFeedCard({ onSynced }: CanvasFeedCardProps) {
     setBusy(true);
     setError(null);
     try {
-      setStatus(await winApi.clearCanvasFeedUrl());
+      setStatus(await canvasFeedApi.clearUrl());
       setNotice(null);
     } catch (cause) {
       setError(`${t("canvas.feedError")} ${errorMessage(cause)}`);
@@ -146,7 +148,7 @@ export function CanvasFeedCard({ onSynced }: CanvasFeedCardProps) {
     setBusy(true);
     setError(null);
     try {
-      setStatus(await winApi.setCanvasFeedRefreshMinutes(minutes));
+      setStatus(await canvasFeedApi.setRefreshMinutes(minutes));
     } catch (cause) {
       setError(`${t("canvas.feedError")} ${errorMessage(cause)}`);
     } finally {

@@ -1,7 +1,62 @@
 export type Language = "zh" | "en";
 export type ThemeMode = "light" | "dark" | "system";
-export type AccentColor = "indigo" | "ocean" | "teal" | "emerald" | "amber" | "coral" | "rose" | "plum";
-export type PageId = "calendar" | "courses" | "semesters" | "canvas" | "ai" | "settings";
+export type AccentColor =
+  | "dynamic"
+  | "indigo"
+  | "ocean"
+  | "teal"
+  | "emerald"
+  | "amber"
+  | "coral"
+  | "rose"
+  | "plum";
+export type PageId = "calendar" | "courses" | "activities" | "canvas" | "ai" | "settings";
+export type RepeatPattern = "none" | "weekly" | "odd" | "even";
+
+export interface DynamicColorScheme {
+  primary: string;
+  onPrimary: string;
+  primaryContainer: string;
+  onPrimaryContainer: string;
+  secondary: string;
+  onSecondary: string;
+  secondaryContainer: string;
+  onSecondaryContainer: string;
+  tertiary: string;
+  onTertiary: string;
+  tertiaryContainer: string;
+  onTertiaryContainer: string;
+  surface: string;
+  surfaceDim: string;
+  surfaceBright: string;
+  surfaceContainerLowest: string;
+  surfaceContainerLow: string;
+  surfaceContainer: string;
+  surfaceContainerHigh: string;
+  surfaceContainerHighest: string;
+  onSurface: string;
+  onSurfaceVariant: string;
+  outline: string;
+  outlineVariant: string;
+  inverseSurface: string;
+  inverseOnSurface: string;
+}
+
+export interface DynamicPalette {
+  available: boolean;
+  source: "material_you" | "wallpaper";
+  light: DynamicColorScheme;
+  dark: DynamicColorScheme;
+}
+
+export interface AndroidWidgetConfig extends WidgetTodoConfig {
+  compact: boolean;
+}
+
+export interface AndroidWidgetStatus {
+  count: number;
+  canPin: boolean;
+}
 
 export interface Semester {
   id: string;
@@ -32,6 +87,9 @@ export interface CalendarEvent {
   courseId?: string | null;
   courseSessionId?: string | null;
   scheduleExceptionId?: string | null;
+  repeatPattern?: RepeatPattern | null;
+  repeatUntil?: string | null;
+  parentEventId?: string | null;
 }
 
 export interface CreateEventInput {
@@ -43,6 +101,9 @@ export interface CreateEventInput {
   endAt: string;
   allDay: boolean;
   eventType: string;
+  repeatPattern?: RepeatPattern | null;
+  repeatUntil?: string | null;
+  courseId?: string | null;
 }
 
 export interface UpdateEventInput extends CreateEventInput {
@@ -562,5 +623,28 @@ export interface CanvasFeedStatus {
 export interface CanvasFeedSyncResult {
   summary: CanvasImportSummary;
   syncedAt: string;
+}
+
+export interface ReminderSettings {
+  enabled: boolean;
+  leadMinutes: number[];
+  keepAliveService: boolean;
+}
+
+export interface ReminderEvent {
+  id: string;
+  title: string;
+  startMillis: number;
+  location: string;
+  eventType: string;
+}
+
+export interface LanPairingQrPayload {
+  v: 1;
+  a: string[];
+  p: number;
+  c: string;
+  f: string;
+  n?: string;
 }
 

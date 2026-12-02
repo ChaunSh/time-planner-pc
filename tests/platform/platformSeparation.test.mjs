@@ -11,20 +11,24 @@ import { dirname, join } from "node:path";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const read = (path) => readFileSync(join(root, path), "utf8");
 
-test("Android platform module imports no Windows mail, AI or widget code", () => {
+test("Android platform module imports no Windows mail, AI or desktop widget code", () => {
   const android = read("src/platform/android.tsx");
   for (const forbidden of [
     "../pages/AiPage",
     "MailSettingsCard",
-    "CanvasFeedCard",
+    "AiSettingsCard",
+    "AppAutostartCard",
     "windowsApi",
     "../pages/WidgetPage",
     "components/DesktopWidgetControls",
+    "components/WidgetSettingsCard",
     "AcademicPdfReview",
   ]) {
     assert.ok(!android.includes(forbidden), `android platform module must not reference ${forbidden}`);
   }
   assert.ok(android.includes("SyncedAiPage"), "Android must expose read-only synchronized AI results");
+  assert.ok(android.includes("AndroidWidgetSettingsCard"), "Android must expose native AppWidget settings");
+  assert.ok(android.includes("get_android_dynamic_palette"), "Android must support wallpaper dynamic colors");
 });
 
 test("shared frontend API client contains no Windows-only IPC methods", () => {
@@ -45,7 +49,7 @@ test("shared frontend API client contains no Windows-only IPC methods", () => {
 
 test("Rust gates Windows-only modules behind cfg(target_os = windows)", () => {
   const modules = read("src-tauri/src/services/mod.rs");
-  for (const name of ["ai", "canvas_feed", "mail", "widget"]) {
+  for (const name of ["ai", "mail", "widget"]) {
     const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     assert.match(
       modules,
@@ -57,6 +61,11 @@ test("Rust gates Windows-only modules behind cfg(target_os = windows)", () => {
     modules,
     /#\[cfg\(target_os = "windows"\)\]\s*pub mod ai_types;/,
     "PDF review types must be Windows-only",
+  );
+  assert.match(
+    modules,
+    /#\[cfg\(any\(target_os = "windows", target_os = "android"\)\)\]\s*pub mod canvas_feed;/,
+    "Canvas feed must be available on Windows and Android",
   );
 });
 
@@ -75,11 +84,23 @@ test("Android handler registration lists no mail, AI execution or desktop widget
     "commands::get_ai_config",
     "commands::accept_activity_suggestion",
     "commands::show_desktop_widget",
-    "commands::sync_canvas_feed",
+    "commands::analyze_academic_pdf",
+    "commands::save_pdf_drafts",
   ]) {
     assert.ok(!androidHandler.includes(forbidden), `Android handler must not register ${forbidden}`);
   }
-  assert.ok(androidHandler.includes("commands::list_synced_ai_results"));
+  for (const required of [
+    "commands::list_synced_ai_results",
+    "commands::create_todo_item",
+    "commands::set_todo_removed",
+    "commands::delete_todo_permanently",
+    "commands::sync_canvas_feed",
+    "commands::open_external_url",
+    "commands::get_android_dynamic_palette",
+    "commands::get_android_widget_config",
+  ]) {
+    assert.ok(androidHandler.includes(required), `Android handler must register ${required}`);
+  }
 });
 
 test("LAN authority roles are split between Windows and Android handlers", () => {

@@ -105,7 +105,8 @@ impl Database {
         let now = Utc::now().to_rfc3339();
         let mut statement = conn
             .prepare(
-                "SELECT id, title, start_at, end_at, all_day, event_type, completed, location, description
+                "SELECT id, title, start_at, end_at, all_day, event_type, completed, location,
+                        description, repeat_pattern, repeat_until, course_id
                  FROM calendar_events
                  WHERE end_at >= ?1
                  ORDER BY start_at ASC
@@ -125,6 +126,9 @@ impl Database {
                     completed: row.get::<_, i64>(6)? != 0,
                     location: row.get(7)?,
                     description: row.get(8)?,
+                    repeat_pattern: row.get(9)?,
+                    repeat_until: row.get(10)?,
+                    course_id: row.get(11)?,
                 })
             })
             .map_err(|error| format!("Cannot read upcoming events: {error}"))?

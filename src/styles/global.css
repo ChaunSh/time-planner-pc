@@ -2,6 +2,7 @@
 *::before,
 *::after {
   box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
 }
 
 html,
@@ -50,6 +51,16 @@ textarea {
 button {
   border: 0;
   cursor: pointer;
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+a,
+[role="button"],
+[role="tab"],
+[role="radio"] {
+  touch-action: manipulation;
 }
 
 a {
@@ -76,9 +87,23 @@ ul {
   color: var(--on-primary-container);
 }
 
+:focus:not(:focus-visible) {
+  outline: 0;
+}
+
 :focus-visible {
   outline: 3px solid var(--primary);
   outline-offset: 3px;
+}
+
+@media (hover: none) and (pointer: coarse) {
+  button:focus,
+  button:focus-visible,
+  [role="button"]:focus,
+  [role="tab"]:focus,
+  [role="radio"]:focus {
+    outline: 0;
+  }
 }
 
 ::-webkit-scrollbar {

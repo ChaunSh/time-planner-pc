@@ -28,6 +28,9 @@ impl Database {
             input.all_day,
             input.location.as_deref(),
             input.description.as_deref(),
+            input.repeat_pattern.as_deref(),
+            input.repeat_until.as_deref(),
+            input.course_id.as_deref(),
         )?;
 
         let conn = self
@@ -47,6 +50,18 @@ impl Database {
                 return Err("The selected semester does not exist.".to_string());
             }
         }
+        if let Some(course_id) = &values.course_id {
+            let exists: i64 = conn
+                .query_row(
+                    "SELECT COUNT(*) FROM courses WHERE id = ?1",
+                    [course_id],
+                    |row| row.get(0),
+                )
+                .map_err(|error| format!("Cannot verify course: {error}"))?;
+            if exists == 0 {
+                return Err("The selected course does not exist.".to_string());
+            }
+        }
 
         let event = CalendarEvent {
             id: Uuid::new_v4().to_string(),
@@ -58,14 +73,18 @@ impl Database {
             completed: false,
             location: values.location,
             description: values.description,
+            repeat_pattern: values.repeat_pattern,
+            repeat_until: values.repeat_until,
+            course_id: values.course_id,
         };
         let now = Utc::now().to_rfc3339();
 
         conn.execute(
             "INSERT INTO calendar_events
                 (id, semester_id, title, description, location, start_at, end_at, all_day,
-                 event_type, completed, source, created_at, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 0, 'local', ?10, ?11)",
+                 event_type, completed, source, repeat_pattern, repeat_until, course_id,
+                 created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 0, 'local', ?10, ?11, ?12, ?13, ?14)",
             params![
                 &event.id,
                 input.semester_id,
@@ -76,6 +95,9 @@ impl Database {
                 &event.end_at,
                 event.all_day as i64,
                 &event.event_type,
+                event.repeat_pattern.as_deref(),
+                event.repeat_until.as_deref(),
+                event.course_id.as_deref(),
                 &now,
                 &now
             ],
@@ -94,6 +116,9 @@ impl Database {
             input.all_day,
             input.location.as_deref(),
             input.description.as_deref(),
+            input.repeat_pattern.as_deref(),
+            input.repeat_until.as_deref(),
+            input.course_id.as_deref(),
         )?;
         let conn = self
             .conn
@@ -121,12 +146,25 @@ impl Database {
                 return Err("The selected semester does not exist.".to_string());
             }
         }
+        if let Some(course_id) = &values.course_id {
+            let exists: i64 = conn
+                .query_row(
+                    "SELECT COUNT(*) FROM courses WHERE id = ?1",
+                    [course_id],
+                    |row| row.get(0),
+                )
+                .map_err(|error| format!("Cannot verify course: {error}"))?;
+            if exists == 0 {
+                return Err("The selected course does not exist.".to_string());
+            }
+        }
 
         conn.execute(
             "UPDATE calendar_events
              SET semester_id = ?1, title = ?2, description = ?3, location = ?4,
-                 start_at = ?5, end_at = ?6, all_day = ?7, event_type = ?8, updated_at = ?9
-             WHERE id = ?10",
+                 start_at = ?5, end_at = ?6, all_day = ?7, event_type = ?8,
+                 repeat_pattern = ?9, repeat_until = ?10, course_id = ?11, updated_at = ?12
+             WHERE id = ?13",
             params![
                 input.semester_id,
                 &values.title,
@@ -136,6 +174,9 @@ impl Database {
                 &values.end_at,
                 values.all_day as i64,
                 &values.event_type,
+                values.repeat_pattern.as_deref(),
+                values.repeat_until.as_deref(),
+                values.course_id.as_deref(),
                 Utc::now().to_rfc3339(),
                 &input.id
             ],
@@ -152,6 +193,9 @@ impl Database {
             completed: completed != 0,
             location: values.location,
             description: values.description,
+            repeat_pattern: values.repeat_pattern,
+            repeat_until: values.repeat_until,
+            course_id: values.course_id,
         })
     }
 
@@ -748,9 +792,10 @@ pub(super) fn parse_canvas_instant(value: &str) -> Result<DateTime<Utc>, String>
 fn read_events(conn: &Connection, semester_id: Option<&str>) -> Result<Vec<CalendarEvent>, String> {
     let mut statement = conn
         .prepare(
-            "SELECT id, title, start_at, end_at, all_day, event_type, completed, location, description
+            "SELECT id, title, start_at, end_at, all_day, event_type, completed, location,
+                    description, repeat_pattern, repeat_until, course_id
              FROM calendar_events
-             WHERE (?1 IS NULL OR semester_id = ?1)
+             WHERE (?1 IS NULL OR semester_id = ?1 OR semester_id IS NULL)
              ORDER BY start_at ASC",
         )
         .map_err(|error| format!("Cannot prepare event list: {error}"))?;
@@ -767,6 +812,9 @@ fn read_events(conn: &Connection, semester_id: Option<&str>) -> Result<Vec<Calen
                 completed: row.get::<_, i64>(6)? != 0,
                 location: row.get(7)?,
                 description: row.get(8)?,
+                repeat_pattern: row.get(9)?,
+                repeat_until: row.get(10)?,
+                course_id: row.get(11)?,
             })
         })
         .map_err(|error| format!("Cannot read events: {error}"))?
@@ -782,8 +830,12 @@ pub(super) struct EventValues {
     pub(super) all_day: bool,
     pub(super) location: Option<String>,
     pub(super) description: Option<String>,
+    pub(super) repeat_pattern: Option<String>,
+    pub(super) repeat_until: Option<String>,
+    pub(super) course_id: Option<String>,
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn validate_event_values(
     title: &str,
     event_type: &str,
@@ -792,6 +844,9 @@ pub(super) fn validate_event_values(
     all_day: bool,
     location: Option<&str>,
     description: Option<&str>,
+    repeat_pattern: Option<&str>,
+    repeat_until: Option<&str>,
+    course_id: Option<&str>,
 ) -> Result<EventValues, String> {
     let title = title.trim().to_string();
     if title.is_empty() {
@@ -800,8 +855,8 @@ pub(super) fn validate_event_values(
     if title.chars().count() > 200 {
         return Err("Event title must be 200 characters or fewer".to_string());
     }
-    let event_type = match event_type {
-        "course" | "personal" | "deadline" | "exam" => event_type.to_string(),
+    let event_type = match event_type.trim() {
+        "course" | "personal" | "deadline" | "exam" | "activity" => event_type.trim().to_string(),
         _ => return Err("Unsupported event type".to_string()),
     };
     let start = DateTime::parse_from_rfc3339(start_at.trim())
@@ -825,6 +880,25 @@ pub(super) fn validate_event_values(
     if description.as_ref().is_some_and(|value| value.chars().count() > 2000) {
         return Err("Event description must be 2000 characters or fewer".to_string());
     }
+    let repeat_pattern = match repeat_pattern.map(str::trim).filter(|v| !v.is_empty()) {
+        None | Some("none") => None,
+        Some("weekly") => Some("weekly".to_string()),
+        Some("odd") => Some("odd".to_string()),
+        Some("even") => Some("even".to_string()),
+        Some(_) => return Err("Unsupported repeat pattern".to_string()),
+    };
+    let repeat_until = match repeat_until.map(str::trim).filter(|v| !v.is_empty()) {
+        None => None,
+        Some(value) => {
+            let parsed = NaiveDate::parse_from_str(value, "%Y-%m-%d")
+                .map_err(|_| "Repeat end date must use YYYY-MM-DD".to_string())?;
+            Some(parsed.format("%Y-%m-%d").to_string())
+        }
+    };
+    let course_id = course_id
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string);
     Ok(EventValues {
         title,
         event_type,
@@ -833,5 +907,8 @@ pub(super) fn validate_event_values(
         all_day,
         location,
         description,
+        repeat_pattern,
+        repeat_until,
+        course_id,
     })
 }
